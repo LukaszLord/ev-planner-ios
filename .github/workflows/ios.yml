@@ -1,0 +1,118 @@
+# EV Planner: budowa aplikacji na iPhone'a w chmurze GitHuba (Mac z Xcode), bez własnego Maca.
+# Uruchamianie: zakładka Actions › "iPhone: zbuduj i wyślij do TestFlight" › Run workflow
+# (albo Claude przez API). Wynik: nowa wersja w App Store Connect › TestFlight, po kilkunastu minutach na iPhonie.
+#
+# Potrzebne sekrety repozytorium (Settings › Secrets and variables › Actions):
+#   APPLE_TEAM_ID      – identyfikator zespołu Apple Developer (10 znaków, Membership details)
+#   ASC_KEY_ID         – identyfikator klucza API App Store Connect (Users and Access › Integrations)
+#   ASC_ISSUER_ID      – Issuer ID z tej samej strony
+#   ASC_KEY_P8_BASE64  – zawartość pliku AuthKey_XXXX.p8 zakodowana base64
+# Certyfikaty i profile podpisu tworzy sam Xcode na podstawie klucza API (podpis "w chmurze Apple").
+name: "iPhone: zbuduj i wyślij do TestFlight"
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Wysłać do TestFlight? (false = plik IPA bez podpisu do wgrania Sideloadly z darmowym Apple ID)"
+        type: boolean
+        default: false
+
+jobs:
+  ios:
+    # Mac z macOS 26 i Xcode 26 (Capacitor 8 wymaga Xcode 26)
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      # 1. Pobranie kodu "skorupki" aplikacji z repozytorium
+      - uses: actions/checkout@v4
+
+      # 2. Node do narzędzi Capacitora (wtyczki, kopiowanie konfiguracji do projektu Xcode)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # 3. Wtyczki i synchronizacja projektu iOS (capacitor.config.json → ios/App/App)
+      - name: Instalacja wtyczek i cap sync
+        run: |
+          npm ci
+          npx cap sync ios
+
+      # 4. Klucz API App Store Connect zapisany do pliku tymczasowego (tylko na czas budowy)
+      - name: Klucz App Store Connect
+        if: ${{ inputs.upload }}
+        env:
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/asc/AuthKey.p8"
+
+      # 5a. Bez konta Apple Developer: budowa bez podpisu i spakowanie do pliku IPA (Payload/App.app).
+      #     Podpisuje go potem Sideloadly na Windowsie zwykłym (darmowym) Apple ID – aplikacja działa 7 dni.
+      - name: IPA bez podpisu (do Sideloadly)
+        if: ${{ !inputs.upload }}
+        working-directory: ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+          # plik IPA to zwykły zip z folderem Payload, w którym leży App.app
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/App.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa" && zip -qr "$RUNNER_TEMP/EV-Planner.ipa" Payload
+          ls -la "$RUNNER_TEMP/EV-Planner.ipa"
+
+      # 5a-2. Plik IPA do pobrania z zakładki Actions (przechowywany 30 dni)
+      - name: Plik IPA do pobrania
+        if: ${{ !inputs.upload }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: EV-Planner-ipa
+          path: ${{ runner.temp }}/EV-Planner.ipa
+          retention-days: 30
+
+      # 5b. Archiwum podpisane automatycznie (numer kompilacji = numer uruchomienia, żeby każda wersja była większa)
+      - name: Archiwum (xcodebuild archive)
+        if: ${{ inputs.upload }}
+        working-directory: ios/App
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            archive | tail -60
+
+      # 6. Eksport i wysyłka do App Store Connect (TestFlight) – ustawienia w ci/ExportOptions.plist
+      - name: Wysyłka do TestFlight
+        if: ${{ inputs.upload }}
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          sed "s/__TEAM_ID__/$APPLE_TEAM_ID/" ci/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      # 7. Sprzątanie: klucz API kasowany z maszyny niezależnie od wyniku
+      - name: Usunięcie klucza
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

@@ -1,0 +1,14 @@
+{
+  "name": "ev-planner-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EV Planner: aplikacja iPhone (Capacitor) otwierająca https://ev.firefly-poland.pl, z lokalizacją w tle i mową",
+  "scripts": { "sync": "cap sync ios" },
+  "dependencies": {
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3",
+    "@capacitor-community/background-geolocation": "1.3.2",
+    "@capacitor-community/text-to-speech": "8.0.2"
+  },
+  "devDependencies": { "@capacitor/cli": "8.6.3" }
+}

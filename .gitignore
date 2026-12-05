@@ -1,0 +1,3 @@
+# EV Planner iPhone: pliki pomijane w repozytorium (pobierane/generowane przy budowie)
+node_modules/
+.DS_Store

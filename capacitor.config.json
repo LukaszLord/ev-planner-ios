@@ -1,0 +1,14 @@
+{
+  "appId": "pl.evplanner.app",
+  "appName": "EV Planner",
+  "webDir": "www",
+  "server": {
+    "url": "https://ev.firefly-poland.pl",
+    "errorPath": "offline.html"
+  },
+  "ios": {
+    "appendUserAgent": "EvPlannerIOS/1",
+    "contentInset": "never",
+    "backgroundColor": "#10a99b"
+  }
+}
