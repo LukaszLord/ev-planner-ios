@@ -23,14 +23,9 @@ jobs:
     # Mac z macOS 26 i Xcode 26 (Capacitor 8 wymaga Xcode 26)
     runs-on: macos-26
     timeout-minutes: 40
-    env:
-      # Etap 35: utrudnienie analizy aplikacji (dekompilacji). Swift to juz kod maszynowy (nie da sie odtworzyc zrodla),
-      # a te ustawienia dodatkowo: usuwaja symbole (nazwy funkcji) z gotowego pliku (STRIP_*), wycinaja nieuzywany kod
-      # (DEAD_CODE_STRIPPING), wlaczaja pelna optymalizacje Swifta (-O) i nie dolaczaja informacji do debugowania.
-      OCHRONA: >-
-        DEPLOYMENT_POSTPROCESSING=YES STRIP_INSTALLED_PRODUCT=YES STRIP_STYLE=all COPY_PHASE_STRIP=YES
-        STRIP_SWIFT_SYMBOLS=YES DEAD_CODE_STRIPPING=YES SWIFT_OPTIMIZATION_LEVEL=-O
-        GCC_GENERATE_DEBUGGING_SYMBOLS=NO DEBUG_INFORMATION_FORMAT=dwarf
+    # Etap 35: usuwanie symboli (nazw funkcji) i martwego kodu jest ustawione w projekcie Xcode
+    # (ios/App/App.xcodeproj, konfiguracja Release celow App i EVPlannerWidgets: STRIP_STYLE=all, DEAD_CODE_STRIPPING...).
+    # Nie podajemy tego w linii polecen xcodebuild, bo wtedy dotyczy tez bibliotek wtyczek i budowa sie wywraca.
     steps:
       # 1. Pobranie kodu "skorupki" aplikacji z repozytorium
       - uses: actions/checkout@v4
@@ -61,12 +56,12 @@ jobs:
         if: ${{ !inputs.upload }}
         working-directory: ios/App
         run: |
+          set -o pipefail  # etap 35: nieudana budowa przerywa krok (wczesniej "| tail" ukrywal blad)
           xcodebuild -project App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            $OCHRONA build | tail -40
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
           # Etap 35: kontrola - ile symboli zostalo w pliku aplikacji i widzetow (po usunieciu powinno byc niewiele)
           APP="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/App.app"
           echo "Symbole w App: $(nm "$APP/App" 2>/dev/null | wc -l)"
@@ -95,6 +90,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
+          set -o pipefail  # etap 35: nieudana budowa przerywa krok
           xcodebuild -project App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
@@ -105,7 +101,7 @@ jobs:
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Automatic \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            $OCHRONA archive | tail -60
+            archive | tail -60
 
       # 6. Eksport i wysyłka do App Store Connect (TestFlight) – ustawienia w ci/ExportOptions.plist
       - name: Wysyłka do TestFlight
