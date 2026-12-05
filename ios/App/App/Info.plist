@@ -77,6 +77,18 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<!-- Adres evplanner://... : widżety otwierają nim aplikację na wybranej stacji (obsługa w SceneDelegate.swift) -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>pl.evplanner.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>evplanner</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>

@@ -12,6 +12,11 @@ Nową wersję na iPhone'a budujemy tylko przy zmianie skorupki (wtyczki, ikona, 
 - ios/App/App/Info.plist – teksty zgód na lokalizację, praca w tle (location + audio)
 - ios/App/App/AppDelegate.swift – ustawienie dźwięku dla komunikatów głosowych
 - ios/App/App/Assets.xcassets – ikona (1024×1024, piorun na turkusowym tle) i ekran startowy
+- ios/App/App/SceneDelegate.swift – okno aplikacji + linki z widżetów (evplanner://stacja/ID → strona /?stacja=ID)
+- ios/App/EVPlannerWidgets/ – widżety na ekran początkowy i ekran blokady (WidgetKit, iOS 17+):
+  „Najtaniej w okolicy” (koszt sesji 10→80 % i oszczędność względem najbliższej ładowarki) oraz
+  „Moje stacje” (stacje wybierane w edycji widżetu). Dane z publicznego /api/stations.
+- ios/App/scripts/dodaj-widzety.rb – skrypt, którym dopisano cel widżetów do App.xcodeproj (jednorazowy)
 - .github/workflows/ios.yml – budowa w chmurze GitHuba (Mac z Xcode 26) i wysyłka do TestFlight
 - ci/ExportOptions.plist – ustawienia eksportu (App Store Connect, wysyłka od razu)
 
