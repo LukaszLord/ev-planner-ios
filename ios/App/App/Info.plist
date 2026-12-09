@@ -64,6 +64,10 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>EV Planner śledzi trasę także przy zablokowanym ekranie lub obok innej nawigacji, żeby ostrzec głosem o zjechaniu z trasy i o baterii.</string>
 	<!-- Praca w tle: location = śledzenie trasy w tle, audio = komunikaty głosowe przy zablokowanym ekranie -->
+	<!-- Etap „Połącz auto” (9.12.2026): adapter OBD Bluetooth (odczyt procentu baterii z auta). Bez tego klucza
+	     iOS zamyka aplikację przy pierwszym użyciu Bluetootha. Tylko gdy aplikacja jest otwarta (bez pracy w tle). -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>EV Planner łączy się z adapterem OBD w aucie, żeby odczytać procent baterii do planera tras.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

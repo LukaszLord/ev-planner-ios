@@ -30,3 +30,10 @@ Sekrety potrzebne do wysyłki są opisane na górze pliku .github/workflows/ios.
 Lokalnie na Macu (gdyby kiedyś był): npm ci && npx cap sync ios && npx cap open ios.
 
 Wtyczki: @capacitor-community/background-geolocation (MIT), @capacitor-community/text-to-speech (MIT), Capacitor (MIT).
+
+## Adapter OBD Bluetooth (etap „Połącz auto”, 9.12.2026)
+Wtyczka @capacitor-community/bluetooth-le 8.4.0 (MIT, Swift Package w ios/App/CapApp-SPM/Package.swift).
+- Info.plist: NSBluetoothAlwaysUsageDescription – tekst zgody na Bluetooth (bez niego iOS zamyka aplikację).
+  Bez trybu pracy w tle dla Bluetootha: odczyt tylko przy otwartej aplikacji.
+- Strona (js/obd.js na serwerze) wybiera adapter OBD (ELM327 BLE) i wysyła tylko polecenia ODCZYTU procentu baterii.
+- NIESPRAWDZONE na prawdziwym iPhonie, adapterze i aucie.
