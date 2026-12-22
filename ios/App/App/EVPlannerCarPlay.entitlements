@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- EV Planner: uprawnienie CarPlay „EV charging”.
+     NIE jest podpięte na stałe do projektu: podpis ze sklepu udałby się dopiero po zgodzie Apple.
+     Używa go budowa na symulator (ios.yml, zadanie symulator), a po zgodzie Apple włączamy je w budowie do TestFlight. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.carplay-charging</key>
+	<true/>
+</dict>
+</plist>
