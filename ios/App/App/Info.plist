@@ -72,10 +72,14 @@
 	<!-- Aplikacja nie używa własnego szyfrowania (tylko HTTPS systemu), więc App Store Connect nie pyta o eksport szyfrowania -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<!-- Tylko pion na iPhonie (jak PWA) -->
+	<!-- 22.12.2026 (wymóg Lukasza: obrót telefonu ma działać „bezbłędnie”): pion i poziom w obie strony, jak PWA i APK.
+	     Układ poziomy (panel z boku, mapa na całą wysokość) robi strona aplikacji (css/poziomo.css). Do góry nogami – nie
+	     (iPhone z Face ID i tak go nie obsługuje). -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<!-- Adres evplanner://... : widżety otwierają nim aplikację na wybranej stacji (obsługa w SceneDelegate.swift) -->
 	<key>CFBundleURLTypes</key>
