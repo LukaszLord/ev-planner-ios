@@ -22,7 +22,7 @@ eq("CP01 tytuł", pl.nextTitle(real), "Hub Płońsk (trasa W-G)")
 eq("CP01 wiersze", pl.nextRows(real, live: nil, now: real.at), [
     .init(title: "Następny postój", detail: "za 65 km · 46 min"),
     .init(title: "Bateria na miejscu", detail: "20 % · teraz 35 %"),
-    .init(title: "Ładowanie", detail: "do 67 % · 22 min · 112\u{A0}zł · 2,47 zł/kWh"),
+    .init(title: "Ładowanie", detail: "do 67 % · 22 min · 112\u{A0}zł · 2,47\u{A0}zł/kWh"),
     .init(title: "Wolne miejsca", detail: "wolne 2 z 2 (wg planu)")])
 eq("CP01 postoje", pl.stopsHeader(real), "Postoje · 112\u{A0}zł")
 eq("CP01 postój", pl.stopLine(real.ahead[0], nil), "65 km · wolne 2 z 2 (wg planu) · 20 % → 67 % · 22 min · 112\u{A0}zł")

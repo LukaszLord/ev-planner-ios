@@ -52,8 +52,10 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual EVP_ENTITLEMENTS=App/EVPlannerCarPlay.entitlements build > "$RUNNER_TEMP/b.log" 2>&1 \
             || { grep -E 'error:|warning: .*CarPlay' "$RUNNER_TEMP/b.log" | sort -u | head -60; tail -15 "$RUNNER_TEMP/b.log"; exit 1; }
           grep -E 'App/CarPlay/.*warning:' "$RUNNER_TEMP/b.log" | sort -u || true
+      # Same zdjęcia to próba (nie wiadomo, czy symulator na GitHubie pokaże CarPlay), więc jej kłopot nie oznacza błędu budowy
       - name: Symulator z ekranem CarPlay
-        timeout-minutes: 10
+        continue-on-error: true
+        timeout-minutes: 6
         run: ci/symulator-carplay.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
 
   ios:
