@@ -136,7 +136,7 @@ check("CP07 bez ustawień", CarPrice.parse("{}") == nil && CarPrice.parse(nil) =
 for (k, v) in CarStrings.all {
     eq("CP08 \(k): wszystkie języki", Set(v.keys), Set(CarStrings.languages))
     // te same wstawki w każdym języku (inaczej w aucie zamiast liczby byłby śmieć albo awaria)
-    func marks(_ s: String) -> [String] { s.matches(of: /%\d\$[0-9]*(@|ld)/).map { String($0.output.0) }.sorted() }
+    func marks(_ s: String) -> [String] { s.matches(of: #/%\d\$[0-9]*(@|ld)/#).map { String($0.output.0) }.sorted() }
     for (l, s) in v { eq("CP08 \(k) \(l): wstawki", marks(s), marks(v["pl"]!)); check("CP08 \(k) \(l): pusty", !s.isEmpty) }
 }
 eq("CP08 nieznany język", CarText("cs").lang, "pl")
@@ -153,7 +153,7 @@ eq("CP08 godzina", CarText.clock(0, zone: TimeZone(identifier: "Europe/Warsaw")!
 // klucze użyte w kodzie ekranów muszą istnieć
 for f in ["CarText", "CarPlaySceneDelegate"] {
     let src = try! String(contentsOfFile: "../../ios/App/App/CarPlay/\(f).swift", encoding: .utf8)
-    for m in src.matches(of: /(?:[^a-zA-Z]s|problem)\("([a-zA-Z]+)"/) { check("CP08 klucz \(m.output.1)", CarStrings.all[String(m.output.1)] != nil, f) }
+    for m in src.matches(of: #/(?:[^a-zA-Z]s|problem)\("([a-zA-Z]+)"/#) { check("CP08 klucz \(m.output.1)", CarStrings.all[String(m.output.1)] != nil, f) }
 }
 
 print("Testy CarPlay: \(ok) dobrze, \(bad) źle")
