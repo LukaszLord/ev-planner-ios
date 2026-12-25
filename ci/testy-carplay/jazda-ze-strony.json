@@ -1,0 +1,50 @@
+{
+ "v": 1,
+ "at": 1798121436728,
+ "lang": "pl",
+ "active": true,
+ "from": "Warszawa",
+ "to": "Gdańsk",
+ "toLat": 54.352,
+ "toLon": 18.6466,
+ "lat": null,
+ "lon": null,
+ "left": 283.6,
+ "arrival": 1798134756728,
+ "arrivalSoc": 15,
+ "soc": 35,
+ "socLive": false,
+ "total": "112 zł",
+ "price": {
+  "gross": true,
+  "kind": "charger",
+  "both": false,
+  "sessions": true,
+  "tax": null,
+  "cur": {
+   "code": "PLN",
+   "sym": "zł",
+   "rate": 1,
+   "spoken": "złotych"
+  }
+ },
+ "stops": [
+  {
+   "id": 102,
+   "name": "Hub Płońsk (trasa W-G)",
+   "lat": 52.71946153846154,
+   "lon": 20.466292307692306,
+   "km": 65.4,
+   "min": 46,
+   "socIn": 20,
+   "socOut": 67,
+   "chargeMin": 22,
+   "cost": "112 zł",
+   "price": "2,47 zł/kWh",
+   "free": 2,
+   "all": 2,
+   "done": false,
+   "here": false
+  }
+ ]
+}

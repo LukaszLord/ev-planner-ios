@@ -17,9 +17,47 @@ on:
         description: "Wysłać do TestFlight? (false = plik IPA bez podpisu do wgrania Sideloadly z darmowym Apple ID)"
         type: boolean
         default: false
+      symulator:
+        description: "Zamiast budowy: testy ekranu auta (CarPlay) i próba w symulatorze iPhone'a"
+        type: boolean
+        default: false
 
 jobs:
+  # Ekran auta (CarPlay): testy treści, budowa na symulator z uprawnieniem CarPlay i zdjęcia. Nie tworzy pliku IPA.
+  symulator:
+    if: ${{ inputs.symulator }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Testy treści ekranu auta
+        working-directory: ci/testy-carplay
+        run: |
+          P=../../ios/App/App/CarPlay
+          swiftc main.swift $P/CarStrings.swift $P/CarTrip.swift $P/CarStation.swift $P/CarText.swift -o "$RUNNER_TEMP/testy"
+          "$RUNNER_TEMP/testy"
+      # always(): przy błędzie testów i tak chcemy wiedzieć, czy reszta się kompiluje (jedno uruchomienie zamiast dwóch)
+      - name: Budowa na symulator
+        if: always()
+        run: |
+          set -o pipefail
+          npm ci && npx cap sync ios
+          cd ios/App
+          # podpis „-” (bez konta Apple) wystarcza symulatorowi, żeby zobaczył uprawnienie CarPlay
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual EVP_ENTITLEMENTS=App/EVPlannerCarPlay.entitlements build > "$RUNNER_TEMP/b.log" 2>&1 \
+            || { grep -E 'error:|warning: .*CarPlay' "$RUNNER_TEMP/b.log" | sort -u | head -60; tail -15 "$RUNNER_TEMP/b.log"; exit 1; }
+          grep -E 'App/CarPlay/.*warning:' "$RUNNER_TEMP/b.log" | sort -u || true
+      - name: Symulator z ekranem CarPlay
+        timeout-minutes: 10
+        run: ci/symulator-carplay.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+
   ios:
+    if: ${{ !inputs.symulator }}
     # Mac z macOS 26 i Xcode 26 (Capacitor 8 wymaga Xcode 26)
     runs-on: macos-26
     timeout-minutes: 40

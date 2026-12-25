@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import CarPlay // EV Planner: rola okna „ekran auta”
 import AVFoundation // EV Planner: ustawienia dźwięku dla komunikatów głosowych
 
 @UIApplicationMain
@@ -45,6 +46,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        // EV Planner: ekran auta (CarPlay) to osobna scena z własnym kodem; wszystko inne to zwykłe okno aplikacji
+        if connectingSceneSession.role == .carTemplateApplication {
+            let car = UISceneConfiguration(name: "CarPlay", sessionRole: connectingSceneSession.role)
+            car.sceneClass = CPTemplateApplicationScene.self
+            car.delegateClass = CarPlaySceneDelegate.self
+            return car
+        }
         let config = UISceneConfiguration(name: "Default Configuration",
                                           sessionRole: connectingSceneSession.role)
         config.delegateClass = SceneDelegate.self

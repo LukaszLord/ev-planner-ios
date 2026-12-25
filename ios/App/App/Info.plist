@@ -26,8 +26,9 @@
 	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
+		<!-- true, bo obok okna na telefonie działa druga scena: ekran auta (CarPlay). Na iPhonie okien i tak nie da się mnożyć. -->
 		<key>UIApplicationSupportsMultipleScenes</key>
-    <false/>
+    <true/>
     <key>UISceneConfigurations</key>
     <dict>
       <key>UIWindowSceneSessionRoleApplication</key>
@@ -39,6 +40,18 @@
             <string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
             <key>UISceneStoryboardFile</key>
             <string>Main</string>
+        </dict>
+      </array>
+      <!-- Ekran auta: szablony Apple, kod w CarPlay/CarPlaySceneDelegate.swift. Bez uprawnienia CarPlay iOS po prostu z tego nie korzysta. -->
+      <key>CPTemplateApplicationSceneSessionRoleApplication</key>
+      <array>
+        <dict>
+            <key>UISceneConfigurationName</key>
+            <string>CarPlay</string>
+            <key>UISceneClassName</key>
+            <string>CPTemplateApplicationScene</string>
+            <key>UISceneDelegateClassName</key>
+            <string>$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate</string>
         </dict>
       </array>
     </dict>

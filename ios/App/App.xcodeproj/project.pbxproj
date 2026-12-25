@@ -10,7 +10,9 @@
 		089F5DDD434ECF50889D2AA0 /* EVPlannerWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 886B2F5B1C17FC8AC1038705 /* EVPlannerWidgets.swift */; };
 		1920CAC1B71896B0A171C866 /* MyStationsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E800717F3E5DA825F9806 /* MyStationsWidget.swift */; };
 		259EEEF7B1C242FFAA03A8CF /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E41EF84C3FCB13A566614B76 /* Foundation.framework */; };
+		2C316AAA7986337A37119C8C /* CarTripStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7B6D50798232BB71FBDF9E8 /* CarTripStore.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
+		34E33F8629EBACBBD6103974 /* CarStation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E131A19B4BC3D73EBBC43FD2 /* CarStation.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -18,11 +20,18 @@
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
+		706F15BD1183488541B719CC /* CarPin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2217434BD214A40C1D571932 /* CarPin.swift */; };
 		739D148BB530C165F7CD2A6A /* NearbyWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB45045131CB52641EDC9182 /* NearbyWidget.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		988C995798DE066D832ECC47 /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45F426D88602BB53191F7C92 /* CarPlaySceneDelegate.swift */; };
+		9B14CF5F528D65115D8897B4 /* CarTrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451052E22944363A6ACEEC57 /* CarTrip.swift */; };
+		9CCDD47773A2D92FF6E09098 /* CarStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94E32328B82CB23829CB6FF /* CarStrings.swift */; };
 		A25723A64E5A4CECC47DA318 /* Strings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E294051FC9DD7368E2478D4 /* Strings.swift */; };
+		B9A734C66A5EBD4FE3240A57 /* CarText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B12A37825E6ED5E76A2F52D /* CarText.swift */; };
 		D305372AC2E4F7B0000CAFEF /* Api.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13DB4A3628E1890F71936D39 /* Api.swift */; };
 		D69D8310DD177472406A0700 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC066C5D839C56B4EAD69192 /* Theme.swift */; };
+		D9BFAC61BDE4EBFD7610FE59 /* EvCarPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9D36FCA8831F2EA6804306A /* EvCarPlugin.swift */; };
+		DA2C704280215E575C6062C1 /* CarData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 300B310E3A053AFE747C4171 /* CarData.swift */; };
 		E9AB0FAECCACE3BE537D0622 /* EVPlannerWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 411AF3A06D145700B10CFBCE /* EVPlannerWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -52,10 +61,15 @@
 
 /* Begin PBXFileReference section */
 		13DB4A3628E1890F71936D39 /* Api.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Api.swift; sourceTree = "<group>"; };
+		2217434BD214A40C1D571932 /* CarPin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarPin.swift; sourceTree = "<group>"; };
 		27B1C1243A65C652A3E99E4E /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		2E294051FC9DD7368E2478D4 /* Strings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Strings.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
+		300B310E3A053AFE747C4171 /* CarData.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarData.swift; sourceTree = "<group>"; };
 		411AF3A06D145700B10CFBCE /* EVPlannerWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EVPlannerWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		451052E22944363A6ACEEC57 /* CarTrip.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarTrip.swift; sourceTree = "<group>"; };
+		45F426D88602BB53191F7C92 /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarPlaySceneDelegate.swift; sourceTree = "<group>"; };
+		4B12A37825E6ED5E76A2F52D /* CarText.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarText.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -69,8 +83,13 @@
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		B22E800717F3E5DA825F9806 /* MyStationsWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MyStationsWidget.swift; sourceTree = "<group>"; };
 		BB45045131CB52641EDC9182 /* NearbyWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NearbyWidget.swift; sourceTree = "<group>"; };
+		D42F595CDA0589D2293FE455 /* EVPlannerCarPlay.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = EVPlannerCarPlay.entitlements; sourceTree = "<group>"; };
+		D94E32328B82CB23829CB6FF /* CarStrings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarStrings.swift; sourceTree = "<group>"; };
+		E131A19B4BC3D73EBBC43FD2 /* CarStation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarStation.swift; sourceTree = "<group>"; };
 		E41EF84C3FCB13A566614B76 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		E9D36FCA8831F2EA6804306A /* EvCarPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EvCarPlugin.swift; sourceTree = "<group>"; };
 		EC066C5D839C56B4EAD69192 /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		F7B6D50798232BB71FBDF9E8 /* CarTripStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarTripStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -93,6 +112,23 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		19003641752395A9764F62A2 /* CarPlay */ = {
+			isa = PBXGroup;
+			children = (
+				300B310E3A053AFE747C4171 /* CarData.swift */,
+				2217434BD214A40C1D571932 /* CarPin.swift */,
+				45F426D88602BB53191F7C92 /* CarPlaySceneDelegate.swift */,
+				E131A19B4BC3D73EBBC43FD2 /* CarStation.swift */,
+				D94E32328B82CB23829CB6FF /* CarStrings.swift */,
+				4B12A37825E6ED5E76A2F52D /* CarText.swift */,
+				451052E22944363A6ACEEC57 /* CarTrip.swift */,
+				F7B6D50798232BB71FBDF9E8 /* CarTripStore.swift */,
+				E9D36FCA8831F2EA6804306A /* EvCarPlugin.swift */,
+			);
+			name = CarPlay;
+			path = CarPlay;
+			sourceTree = "<group>";
+		};
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
@@ -125,6 +161,8 @@
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
+				19003641752395A9764F62A2 /* CarPlay */,
+				D42F595CDA0589D2293FE455 /* EVPlannerCarPlay.entitlements */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -283,6 +321,15 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
+				DA2C704280215E575C6062C1 /* CarData.swift in Sources */,
+				706F15BD1183488541B719CC /* CarPin.swift in Sources */,
+				988C995798DE066D832ECC47 /* CarPlaySceneDelegate.swift in Sources */,
+				34E33F8629EBACBBD6103974 /* CarStation.swift in Sources */,
+				9CCDD47773A2D92FF6E09098 /* CarStrings.swift in Sources */,
+				B9A734C66A5EBD4FE3240A57 /* CarText.swift in Sources */,
+				9B14CF5F528D65115D8897B4 /* CarTrip.swift in Sources */,
+				2C316AAA7986337A37119C8C /* CarTripStore.swift in Sources */,
+				D9BFAC61BDE4EBFD7610FE59 /* EvCarPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -431,6 +478,7 @@
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "$(EVP_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
@@ -453,6 +501,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "$(EVP_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;

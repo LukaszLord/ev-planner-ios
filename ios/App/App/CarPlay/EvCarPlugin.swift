@@ -1,33 +1,22 @@
-// STAN 22.12.2026: szkielet ODŁOŻONY, niekompilowany i niepodpięty do projektu Xcode (co dalej: ev-planner/carplay/STAN-odlozone-2026-12-22.md).
-// EV Planner – most między stroną a ekranem auta.
-// Wtyczka Capacitora „EvCar”: strona (live.js) woła setTrip({ json: "..." }), a my zapisujemy stan w telefonie.
+// EV Planner – CarPlay: most strona → ekran auta. W aucie nie wolno pokazać strony, więc strona (live.js, carPush) podaje
+// tylko dane trwającej jazdy, a ekran rysuje iOS z szablonów Apple (CarPlaySceneDelegate.swift).
+// setTrip({ json }) – json to napis; wołane przy każdej zmianie i co ok. 30 s w jeździe. Dane zostają w telefonie.
 // Na Androidzie jest wtyczka o tej samej nazwie i metodzie, więc strona ma jeden kod dla obu telefonów.
 
-import Foundation
 import Capacitor
 
 @objc(EvCarPlugin)
 class EvCarPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "EvCarPlugin"
     let jsName = "EvCar"
-    let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "setTrip", returnType: CAPPluginReturnPromise)
-    ]
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "setTrip", returnType: CAPPluginReturnPromise)]
 
-    /// Nowy stan jazdy ze strony. Zły JSON odrzucamy z błędem i zostawiamy poprzedni stan.
     @objc func setTrip(_ call: CAPPluginCall) {
-        guard let json = call.getString("json"), CarTrip.parse(json) != nil else {
-            call.reject("EvCar.setTrip: nieczytelny stan trasy")
-            return
-        }
-        DispatchQueue.main.async { CarTripStore.save(json) } // ekran auta odświeżamy zawsze na głównym wątku
-        call.resolve()
+        if let j = call.getString("json"), CarTripStore.save(j) { call.resolve() } else { call.reject("json") }
     }
 }
 
 /// Okno aplikacji z naszą wtyczką (Capacitor sam znajduje tylko wtyczki z paczek npm).
 class EvBridgeViewController: CAPBridgeViewController {
-    override func capacitorDidLoad() {
-        bridge?.registerPluginInstance(EvCarPlugin())
-    }
+    override func capacitorDidLoad() { bridge?.registerPluginInstance(EvCarPlugin()) }
 }

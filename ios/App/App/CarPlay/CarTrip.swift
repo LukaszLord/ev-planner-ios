@@ -1,104 +1,97 @@
-// STAN 22.12.2026: szkielet ODŁOŻONY, niekompilowany i niepodpięty do projektu Xcode (co dalej: ev-planner/carplay/STAN-odlozone-2026-12-22.md).
-// EV Planner – CarPlay: trasa w toku pokazywana na ekranie auta.
-// Skąd dane: strona (live.js) po każdej zmianie w jeździe i co ok. 30 s woła wtyczkę EvCar.setTrip({ json }),
-// a wtyczka zapisuje ostatni stan w telefonie (CarTripStore). Ekran auta rysuje się z tego zapisu, więc działa także
-// przy zablokowanym telefonie i gdy aplikacja została uruchomiona tylko na ekranie auta.
-// Ten sam JSON (v: 1) czyta wersja Android Auto – zmiany pól uzgadniać w obu.
-// Plik używa tylko Foundation, żeby dało się go testować osobno (ci/testy-carplay/main.swift).
+// EV Planner – CarPlay: trwająca jazda podana przez stronę (live.js, carPush → wtyczka EvCar.setTrip).
+// Ten sam zapis (v: 1) czyta Android Auto (android/…/car/TripData.java) – zmiany pól robić w obu miejscach.
+// Brak danych = nil, nigdy 0 ani pusty napis. active: false = jazdy nie ma.
+// Kwoty postojów (cost, price, total) to gotowe napisy, bo waluta i sposób liczenia ceny są ustawieniem na stronie.
+// Plik używa tylko Foundation, żeby dało się go testować bez telefonu (ci/testy-carplay/main.swift).
 
 import Foundation
 
-/// Jeden postój z planu. Brak danych = nil (strona wysyła null, nigdy 0 ani pusty tekst).
-struct CarStop: Decodable, Equatable {
-    let id: Int?          // id stacji w EV Plannerze (do odświeżania zajętości)
-    let name: String
-    let lat: Double
-    let lon: Double
-    let km: Double?       // ile kilometrów drogą zostało do postoju
-    let min: Int?         // ile minut jazdy zostało do postoju
-    let socIn: Double?    // bateria przy dojeździe (%)
-    let socOut: Double?   // do ilu ładować (%)
-    let chargeMin: Int?   // czas ładowania (min)
-    let cost: String?     // koszt ładowania, gotowy tekst w walucie klienta („99 zł”)
-    let price: String?    // cena za kWh, gotowy tekst („2,19 zł/kWh”)
-    let free: Int?        // wolne punkty
-    let all: Int?         // wszystkie punkty
-    let status: String?   // ok | busy | down
-    let done: Bool?       // postój już za nami
-}
+struct CarTrip {
+    /// Jeden postój na ładowanie.
+    struct Stop {
+        var id = 0                  // numer stacji w EV Plannerze (0 = nieznany)
+        var name = ""
+        var lat = 0.0, lon = 0.0
+        var km: Double?, min: Double?            // droga i czas jazdy, które zostały do postoju
+        var socIn: Double?, socOut: Double?      // bateria po dojeździe i do ilu ładować (%)
+        var chargeMin: Double?                   // czas ładowania (min)
+        var cost: String?, price: String?        // „99 zł”, „2,19 zł/kWh”
+        var free: Int?, all: Int?                // wolne / wszystkie w chwili liczenia planu
+        var done = false, here = false           // już za nami / auto właśnie tu stoi
+    }
 
-/// Cała trasa w toku.
-struct CarTrip: Decodable, Equatable {
-    let v: Int
-    let at: String        // chwila zapisu na stronie (ISO 8601)
-    let lang: String?     // język aplikacji (pl, en, uk, de, fr, nl)
-    let active: Bool      // false = jazda zakończona, ekran auta czyści trasę
-    let from: String?
-    let to: String?
-    let arrival: String?  // godzina przyjazdu do celu („15:40”)
-    let arrivalSoc: Double?
-    let soc: Double?      // bateria teraz (%)
-    let socLive: Bool?    // true = bateria odczytana z auta
-    let total: String?    // łączny koszt ładowań („170 zł”)
-    let stops: [CarStop]?
+    var at = 0.0                    // kiedy policzone (ms od 1970)
+    var active = false
+    var lang: String?, to: String?, total: String?
+    var toLat: Double?, toLon: Double?           // meta
+    var lat: Double?, lon: Double?               // auto
+    var left: Double?               // km do mety
+    var arrival: Double?            // przyjazd do mety (ms od 1970)
+    var arrivalSoc: Double?, soc: Double?
+    var socLive = false             // bateria odczytana z auta
+    var stops: [Stop] = []
 
-    /// Wersja formatu, którą rozumie ta aplikacja.
-    static let version = 1
-    /// Po tylu minutach bez odświeżenia ekran pokazuje „stan sprzed X min”.
-    static let staleMinutes = 3
-    /// Po tylu godzinach bez odświeżenia uznajemy trasę za nieaktywną.
-    static let expireHours = 12
+    /// Po tylu ms bez wieści od strony piszemy „dane sprzed X min”.
+    static let staleMs = 3 * 60_000.0
+    /// Po tylu ms jazda się nie liczy (telefon zamknął aplikację i nikt jej nie zakończył).
+    static let deadMs = 12 * 3_600_000.0
 
-    /// Odczyt JSON-a ze strony. Nieznana wersja albo uszkodzony tekst = nil (ekran pokaże „brak trasy”).
-    static func parse(_ json: String) -> CarTrip? {
-        guard let d = json.data(using: .utf8), let t = try? JSONDecoder().decode(CarTrip.self, from: d),
-              t.v == version else { return nil }
+    static func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
+
+    /// nil = to nie są dane jazdy (zły JSON albo inna wersja zapisu).
+    static func parse(_ json: String?) -> CarTrip? {
+        guard let o = CarJson.object(json), CarJson.num(o, "v") == 1 else { return nil }
+        var t = CarTrip()
+        t.at = CarJson.num(o, "at") ?? 0
+        t.active = CarJson.flag(o, "active")
+        t.lang = CarJson.str(o, "lang"); t.to = CarJson.str(o, "to"); t.total = CarJson.str(o, "total")
+        t.toLat = CarJson.num(o, "toLat"); t.toLon = CarJson.num(o, "toLon")
+        t.lat = CarJson.num(o, "lat"); t.lon = CarJson.num(o, "lon")
+        t.left = CarJson.num(o, "left"); t.arrival = CarJson.num(o, "arrival")
+        t.arrivalSoc = CarJson.num(o, "arrivalSoc"); t.soc = CarJson.num(o, "soc")
+        t.socLive = CarJson.flag(o, "socLive")
+        for s in o["stops"] as? [[String: Any]] ?? [] {
+            // bez nazwy albo miejsca nie ma czego pokazać
+            guard let name = CarJson.str(s, "name"), let lat = CarJson.num(s, "lat"), let lon = CarJson.num(s, "lon") else { continue }
+            var x = Stop()
+            x.id = CarJson.int(s, "id") ?? 0; x.name = name; x.lat = lat; x.lon = lon
+            x.km = CarJson.num(s, "km"); x.min = CarJson.num(s, "min")
+            x.socIn = CarJson.num(s, "socIn"); x.socOut = CarJson.num(s, "socOut"); x.chargeMin = CarJson.num(s, "chargeMin")
+            x.cost = CarJson.str(s, "cost"); x.price = CarJson.str(s, "price")
+            x.free = CarJson.int(s, "free"); x.all = CarJson.int(s, "all")
+            x.done = CarJson.flag(s, "done"); x.here = CarJson.flag(s, "here")
+            t.stops.append(x)
+        }
         return t
     }
 
-    /// Chwila zapisu; JavaScript (toISOString) podaje ułamki sekund, dlatego dwa warianty odczytu.
-    var savedAt: Date? {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = f.date(from: at) { return d }
-        f.formatOptions = [.withInternetDateTime]
-        return f.date(from: at)
-    }
+    /// Czy jazda trwa: strona tak mówi i odezwała się w ostatnich 12 godzinach.
+    func running(_ now: Double) -> Bool { active && now - at < CarTrip.deadMs }
 
-    /// Wiek stanu w pełnych minutach (nieczytelna data = nil).
-    func ageMinutes(now: Date = Date()) -> Int? {
-        guard let s = savedAt else { return nil }
-        return max(0, Int(now.timeIntervalSince(s) / 60))
-    }
+    /// Ile minut mają dane; 0 = świeże (młodsze niż 3 min).
+    func staleMinutes(_ now: Double) -> Int { now - at < CarTrip.staleMs ? 0 : Int((now - at) / 60_000) }
 
-    /// Czy trasę wolno pokazać: aktywna i odświeżona w ciągu ostatnich 12 godzin.
-    func isCurrent(now: Date = Date()) -> Bool {
-        guard active, let a = ageMinutes(now: now) else { return false }
-        return a < CarTrip.expireHours * 60
-    }
-
-    /// Czy dopisać „stan sprzed X min”.
-    func isStale(now: Date = Date()) -> Bool { (ageMinutes(now: now) ?? 0) >= CarTrip.staleMinutes }
-
-    /// Postoje, które są jeszcze przed autem.
-    var ahead: [CarStop] { (stops ?? []).filter { $0.done != true } }
+    /// Postoje jeszcze przed autem (ten, na którym auto stoi, też się liczy).
+    var ahead: [Stop] { stops.filter { !$0.done } }
 }
 
-/// Ostatni stan trasy zapisany w telefonie. UserDefaults jest czytelne przy zablokowanym telefonie
-/// (po pierwszym odblokowaniu od włączenia), a tego wymaga CarPlay.
-enum CarTripStore {
-    static let key = "evp_car_trip"
-    /// Powiadomienie wewnątrz aplikacji: „przyszedł nowy stan, odśwież ekran auta”.
-    static let changed = Notification.Name("EvCarTripChanged")
-
-    static func save(_ json: String, in d: UserDefaults = .standard) {
-        d.set(json, forKey: key)
-        NotificationCenter.default.post(name: changed, object: nil)
+/// Odczyt pól z JSON-a: null, brak pola, zły typ i pusty napis dają nil.
+enum CarJson {
+    static func object(_ json: String?) -> [String: Any]? {
+        guard let d = json?.data(using: .utf8) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
     }
-
-    /// Trasa do pokazania albo nil (brak zapisu, trasa zakończona albo zbyt stara).
-    static func current(now: Date = Date(), in d: UserDefaults = .standard) -> CarTrip? {
-        guard let j = d.string(forKey: key), let t = CarTrip.parse(j), t.isCurrent(now: now) else { return nil }
-        return t
+    static func num(_ o: [String: Any], _ k: String) -> Double? {
+        guard let d = (o[k] as? NSNumber)?.doubleValue, d.isFinite else { return nil }
+        return d
+    }
+    static func int(_ o: [String: Any], _ k: String) -> Int? {
+        guard let d = num(o, k), abs(d) < 1e15 else { return nil }
+        return Int(d)
+    }
+    static func flag(_ o: [String: Any], _ k: String) -> Bool { (o[k] as? NSNumber)?.boolValue ?? false }
+    static func str(_ o: [String: Any], _ k: String) -> String? {
+        guard let s = (o[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
+        return s
     }
 }

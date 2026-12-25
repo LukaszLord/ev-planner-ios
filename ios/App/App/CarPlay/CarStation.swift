@@ -1,0 +1,125 @@
+// EV Planner – CarPlay: ładowarka z /api/stations (te same pola i zasady co w Android Auto: WidgetData.parse, CarPrice, Txt.occupancy).
+// Plik używa tylko Foundation (testy: ci/testy-carplay/main.swift).
+
+import Foundation
+
+struct CarStation {
+    var id = 0
+    var name = "", city: String?, country: String?
+    var lat = 0.0, lon = 0.0
+    var maxPowerKw = 0.0, distanceKm = 0.0
+    var priceNet: Double?, priceGross: Double?       // zł/kWh z ładowarki albo najniższa z cennika
+    var realNet: Double?, realGross: Double?         // cena „realna” (za kWh w baterii)
+    var sessionNet: Double?, sessionGross: Double?   // koszt ładowania 10 → 80 %
+    var sessionMinutes = 0
+    // zajętość jak w Czuwaniu: na stacji z szybkim DC tylko stanowiska DC (wolny słupek AC nic kierowcy nie da)
+    var free = 0, known = 0, broken = 0
+    var offDays: Int?        // cała stacja wyłączona od N dni
+    var oldHours: Int?       // wolne tylko ze stanem bez zmian od N godzin
+    var missing = false      // zniknęła z rejestru i nikt nie potwierdził, że działa
+
+    static func parse(_ o: [String: Any]) -> CarStation {
+        var s = CarStation()
+        s.id = CarJson.int(o, "id") ?? 0
+        s.name = CarJson.str(o, "name") ?? ""; s.city = CarJson.str(o, "city"); s.country = CarJson.str(o, "country")
+        s.lat = CarJson.num(o, "lat") ?? 0; s.lon = CarJson.num(o, "lon") ?? 0
+        s.maxPowerKw = CarJson.num(o, "maxPowerKw") ?? 0; s.distanceKm = CarJson.num(o, "distanceKm") ?? 0
+        s.priceGross = CarJson.num(o, "chargerPricePerKwhGross"); s.priceNet = CarJson.num(o, "chargerPricePerKwh")
+        if s.priceGross == nil { s.priceGross = CarJson.num(o, "minPricePerKwhGross"); s.priceNet = CarJson.num(o, "minPricePerKwh") }
+        s.realNet = CarJson.num(o, "myPricePerKwh"); s.realGross = CarJson.num(o, "myPricePerKwhGross")
+        if let w = o["watch"] as? [String: Any] {
+            s.free = CarJson.int(w, "free") ?? 0; s.known = CarJson.int(w, "known") ?? 0; s.broken = CarJson.int(w, "down") ?? 0
+        } else { // starszy serwer: wszystkie stanowiska
+            s.free = CarJson.int(o, "availablePoints") ?? 0; s.known = CarJson.int(o, "totalPoints") ?? 0
+            s.broken = CarJson.int(o, "outOfOrderPoints") ?? 0
+        }
+        s.offDays = CarJson.int(o, "offDays"); s.oldHours = CarJson.int(o, "freeOldHours")
+        s.missing = CarJson.str(o, "missingSince") != nil && CarJson.str(o, "confirmedAt") == nil
+        if let x = o["session80"] as? [String: Any] {
+            s.sessionNet = CarJson.num(x, "cost"); s.sessionGross = CarJson.num(x, "costGross")
+            s.sessionMinutes = CarJson.int(x, "minutes") ?? 0
+        }
+        return s
+    }
+
+    static func parseList(_ d: Data) -> [CarStation]? {
+        ((try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]])?.map(parse)
+    }
+
+    /// Stan do koloru pinezki, jak na mapie: zielony = wolne, żółty = zajęte, czerwony = nie działa, szary = nie wiadomo.
+    enum State { case free, busy, broken, unknown }
+    var state: State {
+        if missing || offDays != nil || known <= 0 { return .unknown }
+        if broken >= known { return .broken }
+        return free > 0 ? .free : .busy
+    }
+
+    /// Bez stacji wyłączonych i zniknionych z rejestru: w aucie liczy się to, gdzie da się podjechać.
+    static func usable(_ list: [CarStation], max: Int) -> [CarStation] {
+        Array(list.filter { $0.offDays == nil && !$0.missing && !$0.name.isEmpty }.prefix(max))
+    }
+
+    /// Stacja z listy z podmienioną samą zajętością (nazwa, kolejność i cena zostają).
+    func withOccupancy(of x: CarStation) -> CarStation {
+        var s = self
+        s.free = x.free; s.known = x.known; s.broken = x.broken; s.offDays = x.offDays; s.oldHours = x.oldHours; s.missing = x.missing
+        return s
+    }
+}
+
+/// „Jedna cena wszędzie” także w aucie: ta sama cena co na mapie w telefonie (z ładowarki albo realna, brutto / netto /
+/// po odliczeniach, zł albo €). Ustawienia podaje strona (pole price w setTrip). Kopia wzoru: pickPln w live.js, CarPrice.java.
+/// Bez ustawień (jazdy jeszcze nie było): brutto w złotych.
+struct CarPrice {
+    var gross = true, real = false
+    var sym = "zł", rate = 1.0
+    var tax = false, vatPayer = false
+    var incomeRate = 0.0, vatShare = 0.5, costShare = 0.75
+    var taxCountry: String?
+    var netCostIn: Set<String> = []
+
+    /// json = cały zapis jazdy; nil = strona nie podała sposobu liczenia (zostaje poprzedni).
+    static func parse(_ json: String?) -> CarPrice? {
+        guard let o = CarJson.object(json)?["price"] as? [String: Any] else { return nil }
+        var p = CarPrice()
+        p.gross = o["gross"] is NSNumber ? CarJson.flag(o, "gross") : true
+        p.real = CarJson.str(o, "kind") == "real"
+        if let c = o["cur"] as? [String: Any], let r = CarJson.num(c, "rate"), r > 0 { p.rate = r; p.sym = CarJson.str(c, "sym") ?? "zł" }
+        if let t = o["tax"] as? [String: Any] {
+            p.tax = true
+            p.vatPayer = CarJson.flag(t, "vatPayer")
+            p.incomeRate = min(max(CarJson.num(t, "rate") ?? 0, 0), 50)
+            let full = CarJson.str(t, "mode") == "business"
+            p.vatShare = CarJson.num(t, "vatShare") ?? (full ? 1 : 0.5)
+            p.costShare = CarJson.num(t, "costShare") ?? (full ? 1 : 0.75)
+            p.taxCountry = CarJson.str(t, "country")
+            p.netCostIn = Set((t["netCostIn"] as? [String] ?? []).map { $0.uppercased() })
+        }
+        return p
+    }
+
+    /// Kwota do pokazania z pary netto / brutto w zł; country = kraj stacji. nil = nie znamy ceny.
+    func pick(_ net: Double?, _ g: Double?, _ country: String?) -> Double? {
+        guard let pln = pickPln(net, g, country?.uppercased()) else { return nil }
+        return CarPrice.round2(pln / rate)
+    }
+
+    private func pickPln(_ net: Double?, _ g: Double?, _ cc: String?) -> Double? {
+        guard tax else { return gross ? g : net }
+        guard let net, let g else { return nil }
+        if let cc, let home = taxCountry, cc != home { // VAT zapłacony za granicą nie wraca
+            let base = vatPayer && netCostIn.contains(cc) ? min(net, g) : g
+            return CarPrice.round2(g - base * costShare * incomeRate / 100)
+        }
+        let vatBack = vatPayer ? max(0, g - net) * vatShare : 0
+        return CarPrice.round2(g - vatBack - (g - vatBack) * costShare * incomeRate / 100)
+    }
+
+    /// Cena za kWh stacji wg ustawień z telefonu (brak realnej = z ładowarki, jak na mapie).
+    func station(_ s: CarStation) -> Double? {
+        if real, let r = pick(s.realNet, s.realGross, s.country) { return r }
+        return pick(s.priceNet, s.priceGross, s.country)
+    }
+
+    private static func round2(_ v: Double) -> Double { (v * 100 + 1e-6).rounded() / 100 }
+}
