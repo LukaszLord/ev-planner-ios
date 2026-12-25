@@ -15,17 +15,17 @@ func json(_ o: [String: Any]) -> String { String(data: try! JSONSerialization.da
 let now = 1_800_000_000_000.0
 let pl = CarText("pl")
 
-// ---------------- CP01: zapis z prawdziwej strony ----------------
+// ---------------- CP01: zapis z prawdziwej strony (kwoty mają od strony twardą spację \u{A0}) ----------------
 let real = CarTrip.parse(try! String(contentsOfFile: "jazda-ze-strony.json", encoding: .utf8))!
 check("CP01 jedzie", real.running(real.at) && real.active && real.staleMinutes(real.at) == 0)
 eq("CP01 tytuł", pl.nextTitle(real), "Hub Płońsk (trasa W-G)")
 eq("CP01 wiersze", pl.nextRows(real, live: nil, now: real.at), [
     .init(title: "Następny postój", detail: "za 65 km · 46 min"),
     .init(title: "Bateria na miejscu", detail: "20 % · teraz 35 %"),
-    .init(title: "Ładowanie", detail: "do 67 % · 22 min · 112 zł · 2,47 zł/kWh"),
+    .init(title: "Ładowanie", detail: "do 67 % · 22 min · 112\u{A0}zł · 2,47 zł/kWh"),
     .init(title: "Wolne miejsca", detail: "wolne 2 z 2 (wg planu)")])
-eq("CP01 postoje", pl.stopsHeader(real), "Postoje · 112 zł")
-eq("CP01 postój", pl.stopLine(real.ahead[0], nil), "65 km · wolne 2 z 2 (wg planu) · 20 % → 67 % · 22 min · 112 zł")
+eq("CP01 postoje", pl.stopsHeader(real), "Postoje · 112\u{A0}zł")
+eq("CP01 postój", pl.stopLine(real.ahead[0], nil), "65 km · wolne 2 z 2 (wg planu) · 20 % → 67 % · 22 min · 112\u{A0}zł")
 eq("CP01 meta", pl.destLine(real), "284 km · przyjazd \(CarText.clock(real.arrival!)) · na miejscu zostanie 15 %")
 check("CP01 bez pozycji", real.lat == nil && real.lon == nil)
 
