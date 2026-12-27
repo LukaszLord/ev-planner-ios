@@ -26,8 +26,9 @@ jobs:
   # Ekran auta (CarPlay): testy treści, budowa na symulator z uprawnieniem CarPlay i zdjęcia. Nie tworzy pliku IPA.
   symulator:
     if: ${{ inputs.symulator }}
-    # Xcode 27 i symulator iOS 27 (wersja próbna maszyny GitHuba): „Szukaj miejsca” w CarPlay działa dopiero od iOS 27
-    runs-on: xcode-27
+    # ta sama maszyna co przy budowie IPA. Próbna „xcode-27” 27.12 nie została przydzielona przez 15 minut;
+    # „Szukaj miejsca” (CarPlay dopiero od iOS 27) na symulatorze iOS 26 się więc nie pokaże
+    runs-on: macos-26
     # to próba w trakcie pisania: jej kłopot widać w dzienniku, a przebieg nie robi się czerwony i nie wysyła maila
     continue-on-error: true
     timeout-minutes: 20
