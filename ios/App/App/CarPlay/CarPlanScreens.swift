@@ -140,7 +140,7 @@ final class CarPlanScreen: CarScreen {
     }
 }
 
-/// Jeden wariant: czas, koszt, postoje. „Jedź” zaczyna jazdę: Trasa na „W pobliżu”, a potem Mapy Apple do pierwszego postoju.
+/// Jeden wariant: czas, koszt, postoje. „Jedź” zaczyna jazdę: Trasa na „W pobliżu”, a potem Mapy Apple z całą trasą i postojami.
 @MainActor
 final class CarVariantScreen: CarScreen {
     private let info: CPInformationTemplate, v: CarPlan.Variant
@@ -168,7 +168,6 @@ final class CarVariantScreen: CarScreen {
     func drive() {
         guard let ui, let t = v.trip else { return }
         CarTripStore.startOwn(t)
-        let lat = v.stops.first?.lat ?? t.trip.toLat, lon = v.stops.first?.lon ?? t.trip.toLon
-        ui.openTrip { [weak ui] in if let lat, let lon { ui?.drive(lat, lon) } }
+        ui.openTrip { [weak ui] in ui?.drive(t.trip.route) }
     }
 }

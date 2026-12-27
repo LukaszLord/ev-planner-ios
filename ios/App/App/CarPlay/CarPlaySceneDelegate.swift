@@ -176,12 +176,15 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
         controller.presentTemplate(CPAlertTemplate(titleVariants: [text.s(key)], actions: [ok]), animated: true, completion: nil)
     }
 
-    func goButton(_ lat: Double, _ lon: Double) -> CPTextButton {
-        CPTextButton(title: text.s("drive"), textStyle: .confirm) { [weak self] _ in self?.drive(lat, lon) }
+    /// „Jedź”: jeden punkt albo cała trasa (postoje i meta).
+    func goButton(_ points: [[Double]]) -> CPTextButton {
+        CPTextButton(title: text.s("drive"), textStyle: .confirm) { [weak self] _ in self?.drive(points) }
     }
     /// Mapy Apple na ekranie auta (scene.open – tak każe Apple; UIApplication.open otworzyłoby je na telefonie).
-    func drive(_ lat: Double, _ lon: Double) {
-        guard let u = URL(string: String(format: "maps://?daddr=%.6f,%.6f&dirflg=d", lat, lon)) else { return }
+    func drive(_ points: [[Double]]) {
+        var whole = false
+        if #available(iOS 18.4, *) { whole = true }
+        guard let u = CarTrip.mapsUrl(points, whole: whole).flatMap(URL.init) else { return }
         scene?.open(u, options: nil) { [weak self] ok in Task { @MainActor in if !ok { self?.message("noNav") } } }
     }
 
@@ -194,7 +197,7 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
         let p = CPPointOfInterest(location: item, title: name, subtitle: lines.0, summary: lines.1,
                                   detailTitle: name, detailSubtitle: lines.0, detailSummary: lines.1, pinImage: CarPin.pin(label, color, size))
         if #available(iOS 16.0, *) { p.selectedPinImage = CarPin.pin(label, color, big) }
-        p.primaryButton = goButton(lat, lon)
+        p.primaryButton = goButton([[lat, lon]])
         p.secondaryButton = CPTextButton(title: text.s("details"), textStyle: .normal) { _ in details() }
         return p
     }

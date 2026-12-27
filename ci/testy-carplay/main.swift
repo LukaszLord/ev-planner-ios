@@ -323,5 +323,15 @@ check("CP16 tam i z powrotem", wraca.advance(52.0006, 21.1, now: now) && wraca.t
 let gesta = (0..<20_000).map { [52 + Double($0) * 0.0001, 21.0] }, rzadka = CarPlan.thin(gesta)
 check("CP16 przerzedzona droga", rzadka.count <= 3000 && rzadka.count > 1000 && rzadka.last! == gesta.last! && rzadka[0] == gesta[0], rzadka.count)
 
+// ---------------- CP17: cała trasa dla Map Apple ----------------
+var maps = cheap.trip!.trip
+eq("CP17 postój i meta", CarTrip.mapsUrl(maps.route, whole: true), "https://maps.apple.com/directions?destination=54.352000,18.646600&waypoint=52.380000,20.920000&mode=driving")
+eq("CP17 starszy iOS: najbliższy punkt", CarTrip.mapsUrl(maps.route, whole: false), "maps://?daddr=52.380000,20.920000&dirflg=d")
+maps.stops[0].here = true; eq("CP17 stoi na ładowarce: dalej w drogę", CarTrip.mapsUrl(maps.route, whole: true), "maps://?daddr=54.352000,18.646600&dirflg=d")
+maps.stops[0].here = false; maps.stops[0].done = true; eq("CP17 postój za autem", maps.route.count, 1)
+check("CP17 kolejność postojów", CarTrip.mapsUrl([[1, 2], [3, 4], [5, 6]], whole: true)!.contains("destination=5.000000,6.000000&waypoint=1.000000,2.000000&waypoint=3.000000,4.000000&"))
+check("CP17 bez celu", CarTrip.mapsUrl([], whole: true) == nil && trip([green], ["toLat": NSNull()]).route.count == 1)
+check("CP17 adres jest poprawny", URL(string: CarTrip.mapsUrl([[1, 2], [3, 4]], whole: true)!) != nil)
+
 print("Testy CarPlay: \(ok) dobrze, \(bad) źle")
 exit(bad == 0 ? 0 : 1)

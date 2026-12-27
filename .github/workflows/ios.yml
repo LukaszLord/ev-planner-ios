@@ -31,7 +31,7 @@ jobs:
     runs-on: macos-26
     # to próba w trakcie pisania: jej kłopot widać w dzienniku, a przebieg nie robi się czerwony i nie wysyła maila
     continue-on-error: true
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,7 +59,7 @@ jobs:
             || { grep -E 'error:|warning: .*CarPlay' "$RUNNER_TEMP/b.log" | sort -u | head -60; tail -15 "$RUNNER_TEMP/b.log"; exit 1; }
           grep -E 'App/CarPlay/.*warning:' "$RUNNER_TEMP/b.log" | sort -u || true
       - name: Symulator z ekranem CarPlay
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: ci/symulator-carplay.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
 
   ios:

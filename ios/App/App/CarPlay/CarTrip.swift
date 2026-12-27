@@ -74,6 +74,21 @@ struct CarTrip: Codable {
 
     /// Postoje jeszcze przed autem (ten, na którym auto stoi, też się liczy).
     var ahead: [Stop] { stops.filter { !$0.done } }
+
+    /// Punkty dla nawigacji: postoje, które jeszcze czekają (bez tego, na którym auto stoi), i meta.
+    var route: [[Double]] {
+        let end: [[Double]] = if let la = toLat, let lo = toLon { [[la, lo]] } else { [] }
+        return ahead.filter { !$0.here }.map { [$0.lat, $0.lon] } + end
+    }
+
+    /// Adres otwierający Mapy Apple. Całą trasę z postojami przyjmują od iOS 18.4 (whole); starsze dostają tylko najbliższy punkt.
+    /// https://developer.apple.com/documentation/mapkit/unified-map-urls
+    static func mapsUrl(_ points: [[Double]], whole: Bool) -> String? {
+        func at(_ p: [Double]) -> String { String(format: "%.6f,%.6f", p[0], p[1]) }
+        guard let first = points.first, let last = points.last else { return nil }
+        if !whole || points.count == 1 { return "maps://?daddr=\(at(first))&dirflg=d" }
+        return "https://maps.apple.com/directions?destination=\(at(last))" + points.dropLast().map { "&waypoint=\(at($0))" }.joined() + "&mode=driving"
+    }
 }
 
 /// Odczyt pól z JSON-a: null, brak pola, zły typ i pusty napis dają nil.

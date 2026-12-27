@@ -40,11 +40,16 @@ sleep 12
 skrypt 'tell application "System Events" to tell process "Simulator" to get {name, position, size} of windows'
 xcrun simctl io "$UDID" enumerate | head -60
 xcrun simctl io "$UDID" screenshot --display=external "$OUT/auto.png"; pokaz "$OUT/auto.png" auto
-ekran ekran
 
 # 4. Zdjęcia kolejnych ekranów. Najpierw trzeba otworzyć EV Planner na ekranie auta (stuknięcie w ikonę).
+xcrun simctl spawn "$UDID" defaults write $ID evp_car_lang pl
+# ikona EV Planner leży 127 × 201 punktów od rogu okna „… – CarPlay” (sprawdzone na zdjęciu z 27.12, iOS 26.5)
+ROG=$(skrypt 'tell application "System Events" to tell process "Simulator" to get position of (first window whose name contains "CarPlay")' | tr -d ' ')
+echo "okno CarPlay: $ROG"
+"$KLIK" $(( ${ROG%,*} + 127 )) $(( ${ROG#*,} + 201 )); sleep 10
 co() { curl -s "http://localhost:8123/rob?co=$1" >/dev/null; sleep "${2:-4}"; }
 foto() { xcrun simctl io "$UDID" screenshot --display=external "$OUT/$1.png"; pokaz "$OUT/$1.png" "$1"; }
+grep -q pokaz "$OUT/serwer.log" || { echo "aplikacja nie otworzyła się na ekranie auta"; ekran po-stuknieciu; }
 if grep -q pokaz "$OUT/serwer.log"; then
   foto 01-w-poblizu
   co menu; foto 02-menu

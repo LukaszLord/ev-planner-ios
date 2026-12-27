@@ -45,7 +45,7 @@ final class CarStationScreen: CarScreen {
     private func show(loading: Bool = false) {
         guard let ui else { return }
         card.items = s == nil && loading ? [] : ui.text.stationRows(s, CarTripStore.price).map { CPInformationItem($0) }
-        card.actions = [ui.goButton(lat, lon)]
+        card.actions = [ui.goButton([[lat, lon]])]
         if let x = s {
             card.actions.append(CPTextButton(title: ui.text.s(x.favorite ? "remove" : "save"), textStyle: .normal) { [weak self] _ in self?.save() })
         }
