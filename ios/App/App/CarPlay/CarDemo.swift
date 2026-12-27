@@ -1,0 +1,42 @@
+// EV Planner – CarPlay: zdalne sterowanie ekranem auta przy robieniu zdjęć w symulatorze (ci/symulator-carplay.sh).
+// Istnieje tylko w budowie na symulator; w aplikacji na telefon tego kodu nie ma.
+// Co sekundę pyta serwer próbny (ci/serwer-probny.py) o następne polecenie i odpowiada, jakie ekrany są na stosie.
+
+#if targetEnvironment(simulator)
+import CarPlay
+
+@MainActor
+enum CarDemo {
+    /// Serwer próbny zamiast prawdziwego: przykładowe ładowarki i trasa, bez logowania.
+    nonisolated static let base = "http://localhost:8123"
+
+    static func start(_ ui: CarUI) {
+        Task { [weak ui] in
+            var stack = ""
+            while let ui {
+                let r = await CarApi.ask("/pokaz?stos=" + stack)
+                if let c = r.json?["co"] as? String { run(c, ui) }
+                stack = ui.demoStack
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    /// Polecenia: „w-dol” = na sam spód, „menu” / „trasa” / „postoje” / „karta” = otwórz ekran, „jedz” = ruszaj wariantem,
+    /// „wiersz N” = stuknij N-ty wiersz listy.
+    private static func run(_ c: String, _ ui: CarUI) {
+        switch c {
+        case "w-dol": ui.home()
+        case "menu": ui.push(CarMenuScreen(ui))
+        case "trasa": ui.openTrip()
+        case "postoje": ui.push(CarStopsScreen(ui))
+        case "karta": ui.push(CarStationScreen(ui, 101, "Orlen Charge Marki", 52.325, 21.105, nil))
+        case "jedz": (ui.demoTop as? CarVariantScreen)?.drive()
+        default:
+            guard let n = c.split(separator: " ").last.flatMap({ Int($0) }), let l = ui.demoTop?.template as? CPListTemplate else { return }
+            let items = l.sections.flatMap(\.items)
+            if n < items.count { items[n].handler?(items[n]) { } }
+        }
+    }
+}
+#endif

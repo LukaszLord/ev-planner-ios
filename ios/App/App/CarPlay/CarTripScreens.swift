@@ -30,12 +30,14 @@ final class CarTripScreen: CarScreen {
         info.title = ui.text.nextTitle(t)
         if new != rows { rows = new; info.items = new.map { CPInformationItem($0) } }
         // przyciski zmieniamy tylko wtedy, gdy prowadzą gdzie indziej: podmiana w chwili stuknięcia gubi stuknięcie
-        let lat = n?.lat ?? t.toLat, lon = n?.lon ?? t.toLon, key = "\(lat ?? 0),\(lon ?? 0),\(n != nil)"
+        let lat = n?.lat ?? t.toLat, lon = n?.lon ?? t.toLon, key = "\(lat ?? 0),\(lon ?? 0),\(n != nil),\(t.own)"
         guard key != buttons else { return }
         buttons = key
         var a: [CPTextButton] = []
         if let lat, let lon { a.append(ui.goButton(lat, lon)) }
         if n != nil { a.append(CPTextButton(title: ui.text.s("stops"), textStyle: .normal) { [weak ui] _ in if let ui { ui.push(CarStopsScreen(ui)) } }) }
+        // trasę wyznaczoną w aucie kończy się w aucie; jazdę ze śledzeniem w telefonie
+        if t.own { a.append(CPTextButton(title: ui.text.s("endTrip"), textStyle: .cancel) { _ in CarTripStore.endOwn() }) }
         info.actions = a
     }
 }

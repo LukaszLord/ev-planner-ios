@@ -67,7 +67,10 @@ struct CarSpot {
     let name: String, detail: String?, lat: Double, lon: Double
 
     static func parseList(_ d: Data) -> [CarSpot]? {
-        ((try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]])?.compactMap {
+        ((try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]]).map(parse)
+    }
+    static func parse(_ a: [[String: Any]]) -> [CarSpot] {
+        a.compactMap {
             guard let n = CarJson.str($0, "name"), let la = CarJson.num($0, "lat"), let lo = CarJson.num($0, "lon") else { return nil }
             return CarSpot(name: n, detail: CarJson.str($0, "detail"), lat: la, lon: lo)
         }

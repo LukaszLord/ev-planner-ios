@@ -1,7 +1,7 @@
 // EV Planner – CarPlay: teksty ekranu auta w 6 językach aplikacji.
-// Przeniesione z Android Auto 1.1.1 (android/…/res/values*/strings_auto.xml), żeby oba auta mówiły tak samo; zmiany robić w obu miejscach.
-// Różnice: noPermission, mineFull i login tylko stwierdzają fakt (Apple zabrania kazać sięgać po telefon),
-// a searching i details są tylko dla CarPlay.
+// Przeniesione z Android Auto 1.1.2 (android/…/res/values*/strings_auto.xml), żeby oba auta mówiły tak samo; zmiany robić w obu miejscach.
+// Różnice: noPermission, mineFull, login i planNoCar tylko stwierdzają fakt (Apple zabrania kazać sięgać po telefon),
+// a searching, details, noRecent i endTrip są tylko dla CarPlay.
 // %1$@ = napis, %1$ld = liczba (wstawia je CarText.s).
 
 enum CarStrings {
@@ -30,6 +30,7 @@ enum CarStrings {
         "toPct": ["pl": "do %1$@", "en": "to %1$@", "uk": "до %1$@", "de": "bis %1$@", "fr": "jusqu’à %1$@", "nl": "tot %1$@"],
         "noMore": ["pl": "Bez ładowania do mety", "en": "No more charging before destination", "uk": "Без заряджання до фінішу", "de": "Kein Laden mehr bis zum Ziel", "fr": "Plus de recharge avant l’arrivée", "nl": "Niet meer laden tot de bestemming"],
         "arrival": ["pl": "przyjazd %1$@", "en": "arrival %1$@", "uk": "прибуття %1$@", "de": "Ankunft %1$@", "fr": "arrivée %1$@", "nl": "aankomst %1$@"],
+        "socLeft": ["pl": "na miejscu zostanie %1$@", "en": "%1$@ left on arrival", "uk": "на місці залишиться %1$@", "de": "%1$@ bei Ankunft", "fr": "%1$@ à l’arrivée", "nl": "%1$@ over bij aankomst"],
         "stale": ["pl": "dane sprzed %1$@", "en": "data from %1$@ ago", "uk": "дані %1$@ тому", "de": "Daten von vor %1$@", "fr": "données d’il y a %1$@", "nl": "gegevens van %1$@ geleden"],
         "free": ["pl": "wolne %1$ld z %2$ld", "en": "%1$ld of %2$ld free", "uk": "вільно %1$ld з %2$ld", "de": "%1$ld von %2$ld frei", "fr": "%1$ld sur %2$ld libres", "nl": "%1$ld van %2$ld vrij"],
         "allBusy": ["pl": "wszystkie zajęte", "en": "all busy", "uk": "усі зайняті", "de": "alle belegt", "fr": "toutes occupées", "nl": "alle bezet"],
@@ -82,7 +83,25 @@ enum CarStrings {
         "openTo": ["pl": "otwarte do %1$@", "en": "open until %1$@", "uk": "відчинено до %1$@", "de": "geöffnet bis %1$@", "fr": "ouvert jusqu’à %1$@", "nl": "open tot %1$@"],
         "closedTo": ["pl": "zamknięte do %1$@", "en": "closed until %1$@", "uk": "зачинено до %1$@", "de": "geschlossen bis %1$@", "fr": "fermé jusqu’à %1$@", "nl": "gesloten tot %1$@"],
         "closed": ["pl": "zamknięte", "en": "closed", "uk": "зачинено", "de": "geschlossen", "fr": "fermé", "nl": "gesloten"],
+        "plan": ["pl": "Wyznacz trasę", "en": "Plan a route", "uk": "Прокласти маршрут", "de": "Route planen", "fr": "Planifier un trajet", "nl": "Route plannen"],
+        "planSub": ["pl": "cel, bateria i postoje na ładowanie", "en": "destination, battery and charging stops", "uk": "ціль, батарея і зупинки на заряджання", "de": "Ziel, Akku und Ladestopps", "fr": "destination, batterie et arrêts recharge", "nl": "bestemming, accu en laadstops"],
+        "planHint": ["pl": "Dokąd jedziesz?", "en": "Where to?", "uk": "Куди їдете?", "de": "Wohin?", "fr": "Où allez-vous ?", "nl": "Waarheen?"],
+        "planCheapest": ["pl": "Najtańsza", "en": "Cheapest", "uk": "Найдешевший", "de": "Günstigste", "fr": "Le moins cher", "nl": "Goedkoopste"],
+        "planFastest": ["pl": "Najszybsza", "en": "Fastest", "uk": "Найшвидший", "de": "Schnellste", "fr": "Le plus rapide", "nl": "Snelste"],
+        "planOther": ["pl": "Inna droga", "en": "Another route", "uk": "Інша дорога", "de": "Andere Strecke", "fr": "Autre route", "nl": "Andere route"],
+        "planBattery": ["pl": "Bateria na start", "en": "Battery at start", "uk": "Батарея на старті", "de": "Akku beim Start", "fr": "Batterie au départ", "nl": "Accu bij vertrek"],
+        "planCheck": ["pl": "sprawdź i popraw przyciskami − i +", "en": "check and adjust with − and +", "uk": "перевірте й виправте кнопками − і +", "de": "prüfen und mit − und + anpassen", "fr": "vérifiez et ajustez avec − et +", "nl": "controleer en pas aan met − en +"],
+        "planBusy": ["pl": "liczę trasę…", "en": "planning the route…", "uk": "рахую маршрут…", "de": "Route wird berechnet…", "fr": "calcul du trajet…", "nl": "route berekenen…"],
+        "planStops": ["pl": "postoje: %1$ld", "en": "stops: %1$ld", "uk": "зупинки: %1$ld", "de": "Stopps: %1$ld", "fr": "arrêts : %1$ld", "nl": "stops: %1$ld"],
+        "planFailed": ["pl": "Nie udało się policzyć trasy. Spróbuj za chwilę.", "en": "The route could not be planned. Try again in a moment.", "uk": "Не вдалося порахувати маршрут. Спробуйте за мить.", "de": "Die Route konnte nicht berechnet werden. Bitte gleich noch einmal versuchen.", "fr": "Impossible de calculer le trajet. Réessayez dans un instant.", "nl": "De route kon niet worden berekend. Probeer het zo nog eens."],
+        "planNone": ["pl": "Innej sensownej drogi nie ma", "en": "There is no other sensible route", "uk": "Іншої розумної дороги немає", "de": "Es gibt keine andere sinnvolle Strecke", "fr": "Pas d’autre route raisonnable", "nl": "Er is geen andere zinnige route"],
+        "planLocked": ["pl": "Niedostępne dla tego konta", "en": "Not available for this account", "uk": "Недоступно для цього облікового запису", "de": "Für dieses Konto nicht verfügbar", "fr": "Non disponible pour ce compte", "nl": "Niet beschikbaar voor dit account"],
+        "planNoCar": ["pl": "W EV Plannerze nie ma wybranego auta", "en": "No car is selected in EV Planner", "uk": "В EV Planner не вибрано авто", "de": "In EV Planner ist kein Auto ausgewählt", "fr": "Aucune voiture n’est choisie dans EV Planner", "nl": "Er is geen auto gekozen in EV Planner"],
+        "planTime": ["pl": "Czas", "en": "Time", "uk": "Час", "de": "Zeit", "fr": "Durée", "nl": "Tijd"],
+        "planTraffic": ["pl": "Czasy z korkami", "en": "Times include traffic", "uk": "Час із заторами", "de": "Zeiten mit Verkehr", "fr": "Durées avec trafic", "nl": "Tijden met verkeer"],
         "searching": ["pl": "Szukam ładowarek…", "en": "Looking for chargers…", "uk": "Шукаю зарядки…", "de": "Suche Ladestationen…", "fr": "Recherche de bornes…", "nl": "Laders zoeken…"],
         "details": ["pl": "Szczegóły", "en": "Details", "uk": "Деталі", "de": "Details", "fr": "Détails", "nl": "Details"],
+        "noRecent": ["pl": "Brak ostatnich celów", "en": "No recent destinations", "uk": "Немає останніх цілей", "de": "Keine letzten Ziele", "fr": "Aucune destination récente", "nl": "Geen recente bestemmingen"],
+        "endTrip": ["pl": "Zakończ", "en": "End", "uk": "Завершити", "de": "Beenden", "fr": "Terminer", "nl": "Stoppen"],
     ]
 }

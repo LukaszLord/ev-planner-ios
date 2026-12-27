@@ -6,7 +6,11 @@ import WebKit
 
 @MainActor
 enum CarApi {
+    #if targetEnvironment(simulator)
+    static let base = CarDemo.base // zdjęcia w symulatorze: przykładowe dane
+    #else
     static let base = "https://ev.firefly-poland.pl"
+    #endif
 
     /// Odpowiedź z listą stacji; code = kod HTTP, 0 = brak sieci albo zła odpowiedź.
     struct Reply { var code = 0, stations: [CarStation] = [] }
@@ -44,6 +48,13 @@ enum CarApi {
         return code == 200 ? d.flatMap(CarSpot.parseList) : nil
     }
 
+    /// Pytania planera: konto, połączone auto i liczenie trasy; body nil = GET. Powód odmowy serwer podaje też w odpowiedzi z błędem.
+    static func ask(_ path: String, body: [String: Any]? = nil) async -> (code: Int, json: [String: Any]?) {
+        let (code, d) = await send(path, method: body == nil ? "GET" : "POST", body: body.flatMap { try? JSONSerialization.data(withJSONObject: $0) })
+        let o = d.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+        return (code == 200 && o == nil ? 0 : code, o)
+    }
+
     /// Język wybrany w aplikacji (ciasteczko evp_lang, które ustawia strona); nil = brak albo nieznany.
     static func lang() async -> String? {
         await cookies(for: URL(string: base)!).first { $0.name == "evp_lang" }.map(\.value).flatMap { CarStrings.languages.contains($0) ? $0 : nil }
@@ -57,10 +68,11 @@ enum CarApi {
     }
 
     /// Zapytanie z ciasteczkiem logowania z aplikacji (ceny i Moje stacje jak u zalogowanego kierowcy).
-    private static func send(_ path: String, method: String = "GET") async -> (Int, Data?) {
+    private static func send(_ path: String, method: String = "GET", body: Data? = nil) async -> (Int, Data?) {
         guard let url = URL(string: base + path) else { return (0, nil) }
-        var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: body == nil ? 10 : 90) // długa trasa przez kilka krajów liczy się kilkadziesiąt sekund
         r.httpMethod = method
+        if let body { r.httpBody = body; r.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type") }
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         r.setValue("EvPlannerIOSCar/1", forHTTPHeaderField: "User-Agent")
         r.httpShouldHandleCookies = false
@@ -109,13 +121,18 @@ final class CarPlace: NSObject, CLLocationManagerDelegate {
 
     /// Świeża pozycja (najwyżej 4 s czekania), a gdy GPS milczy – auto z trwającej jazdy albo ostatnia znana.
     func find(_ trip: CarTrip?) async -> CLLocationCoordinate2D? {
-        if let l = fresh { return l.coordinate }
-        if allowed, let l = await wait() { return l.coordinate }
+        if let l = await current() { return l.coordinate }
         let old = allowed ? gps.location : nil
         if let la = trip?.lat, let lo = trip?.lon, old == nil || (trip?.at ?? 0) / 1000 > (old?.timestamp.timeIntervalSince1970 ?? 0) {
             return .init(latitude: la, longitude: lo)
         }
         return old?.coordinate
+    }
+
+    /// Świeża pozycja albo nil, gdy GPS milczy.
+    func current() async -> CLLocation? {
+        if let l = fresh { return l }
+        return allowed ? await wait() : nil
     }
 
     private func wait() async -> CLLocation? {

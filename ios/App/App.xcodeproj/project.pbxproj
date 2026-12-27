@@ -16,6 +16,9 @@
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		34E33F8629EBACBBD6103974 /* CarStation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E131A19B4BC3D73EBBC43FD2 /* CarStation.swift */; };
 		4AC0E59E67570D96C36F379C /* CarList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 647D827E3D0CC0F3D276961B /* CarList.swift */; };
+		90B697C71DED2EAE8388C967 /* CarDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0DD04769231B72708FBC852 /* CarDemo.swift */; };
+		4BF3CCFA465AAE8D84FDF076 /* CarPlanScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFA31AE39D411D62E5C4C9ED /* CarPlanScreens.swift */; };
+		23FEB4713833D567906636E4 /* CarPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 555EF71E562F03C6452FFD48 /* CarPlan.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -86,6 +89,9 @@
 		579AB9EE3039DD4251582A8A /* CarMenuScreens.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarMenuScreens.swift; sourceTree = "<group>"; };
 		5D94C361F97FC0BB373CB38A /* CarNearbyScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarNearbyScreen.swift; sourceTree = "<group>"; };
 		647D827E3D0CC0F3D276961B /* CarList.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarList.swift; sourceTree = "<group>"; };
+		F0DD04769231B72708FBC852 /* CarDemo.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarDemo.swift; sourceTree = "<group>"; };
+		AFA31AE39D411D62E5C4C9ED /* CarPlanScreens.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarPlanScreens.swift; sourceTree = "<group>"; };
+		555EF71E562F03C6452FFD48 /* CarPlan.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarPlan.swift; sourceTree = "<group>"; };
 		8579B632FA3408A48F06E1C6 /* CarStationScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CarStationScreen.swift; sourceTree = "<group>"; };
 		886B2F5B1C17FC8AC1038705 /* EVPlannerWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EVPlannerWidgets.swift; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
@@ -135,6 +141,9 @@
 				F7B6D50798232BB71FBDF9E8 /* CarTripStore.swift */,
 				E9D36FCA8831F2EA6804306A /* EvCarPlugin.swift */,
 				647D827E3D0CC0F3D276961B /* CarList.swift */,
+				F0DD04769231B72708FBC852 /* CarDemo.swift */,
+				AFA31AE39D411D62E5C4C9ED /* CarPlanScreens.swift */,
+				555EF71E562F03C6452FFD48 /* CarPlan.swift */,
 				579AB9EE3039DD4251582A8A /* CarMenuScreens.swift */,
 				5D94C361F97FC0BB373CB38A /* CarNearbyScreen.swift */,
 				8579B632FA3408A48F06E1C6 /* CarStationScreen.swift */,
@@ -346,6 +355,9 @@
 				2C316AAA7986337A37119C8C /* CarTripStore.swift in Sources */,
 				D9BFAC61BDE4EBFD7610FE59 /* EvCarPlugin.swift in Sources */,
 				4AC0E59E67570D96C36F379C /* CarList.swift in Sources */,
+				90B697C71DED2EAE8388C967 /* CarDemo.swift in Sources */,
+				4BF3CCFA465AAE8D84FDF076 /* CarPlanScreens.swift in Sources */,
+				23FEB4713833D567906636E4 /* CarPlan.swift in Sources */,
 				246456BD11C43DFDDE21CA4D /* CarMenuScreens.swift in Sources */,
 				09CD1A546936C5A9B860A075 /* CarNearbyScreen.swift in Sources */,
 				BE978C6ECB3C741A4063F426 /* CarStationScreen.swift in Sources */,

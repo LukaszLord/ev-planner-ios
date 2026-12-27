@@ -1,6 +1,6 @@
 // EV Planner – testy treści ekranu auta (CarPlay) bez auta i bez telefonu: dane jazdy, zajętość, ceny, napisy.
 // Uruchamia je .github/workflows/ios.yml (zadanie symulator). Na Macu ręcznie, z folderu ci/testy-carplay:
-//   P=../../ios/App/App/CarPlay; swiftc main.swift $P/CarStrings.swift $P/CarTrip.swift $P/CarStation.swift $P/CarList.swift $P/CarText.swift -o /tmp/t && /tmp/t
+//   P=../../ios/App/App/CarPlay; swiftc main.swift $P/CarStrings.swift $P/CarTrip.swift $P/CarStation.swift $P/CarList.swift $P/CarText.swift $P/CarPlan.swift -o /tmp/t && /tmp/t
 // jazda-ze-strony.json to prawdziwy zapis z live.js (ten sam plik, na którym sprawdzany jest Android Auto).
 
 import Foundation
@@ -226,6 +226,102 @@ eq("CP11 pinezka postoju", [pl.stopPin(1, ionity), pl.stopPin(0, nil), pl.stopPi
 let spots = CarSpot.parseList(Data(#"[{"name":"Radzymin","detail":"mazowieckie","lat":52.4,"lon":21.2},{"name":"","lat":1,"lon":2},{"name":"Bez miejsca"},{"name":"Łomża","detail":null,"lat":53.2,"lon":22.1}]"#.utf8))
 eq("CP12 miejsca", spots?.map(\.name), ["Radzymin", "Łomża"]); check("CP12 opis", spots?[0].detail == "mazowieckie" && spots?[1].detail == nil)
 check("CP12 zła odpowiedź", CarSpot.parseList(Data("<html>".utf8)) == nil && CarSpot.parseList(Data("[]".utf8))?.isEmpty == true)
+
+// ---------------- CP13: „Wyznacz trasę” – prawdziwa odpowiedź planera (planer.json, ten sam plik co w Android Auto) ----------------
+let wzor = CarJson.object(try! String(contentsOfFile: "planer.json", encoding: .utf8))!
+let me = wzor["me"] as! [String: Any], planJson = wzor["plan"] as! [String: Any]
+let gdansk = CarPlan.recent(me)[0]
+func nb(_ s: String) -> String { s.replacingOccurrences(of: "\u{A0}", with: " ") }
+func plan(_ more: [String: Any] = [:], _ p: CarPrice = std, _ x: CarText = pl) -> CarPlan { CarPlan.parse(CarJson.object(json(planJson.merging(more) { $1 }))!, p, x, to: gdansk, now: now)! }
+eq("CP13 ostatnie cele", CarPlan.recent(me).map(\.name), ["Gdańsk", "Łomża"]); eq("CP13 opis celu", gdansk.detail, "Polska")
+check("CP13 bez ustawień", CarPlan.recent([:]).isEmpty && !CarPlan.hasCar([:]) && CarPlan.hasCar(me))
+let p13 = plan(), rows13 = pl.planRows(p13, busy: false, error: nil, std), cheap = p13.variants[0]!
+eq("CP13 wiersze", rows13.map(\.title), ["Najtańsza", "Najszybsza", "Inna droga"]); eq("CP13 co można otworzyć", rows13.map(\.variant), [0, 1, nil])
+eq("CP13 najtańsza", nb(rows13[0].detail), "4 h 06 min · przyjazd \(CarText.clock(cheap.arrival)) · 298 km\n49 zł · postoje: 1 · na miejscu zostanie 15 %")
+check("CP13 najszybsza", nb(rows13[1].detail).hasPrefix("3 h 48 min") && nb(rows13[1].detail).contains("68 zł"), rows13[1].detail)
+eq("CP13 innej drogi nie ma", rows13[2].detail, "Innej sensownej drogi nie ma")
+let card = pl.variantRows(cheap, std, live: [:])
+eq("CP13 karta", card.map(\.title), ["Czas", "Ładowanie", "1. Tesla Supercharger Jabłonna", "Bateria na miejscu"])
+eq("CP13 ładowanie", nb(card[1].detail), "49 zł · 18 min"); check("CP13 postój", nb(card[2].detail).hasPrefix("18 km · 55 % → 81 % · 18 min · 49 zł"), card[2].detail)
+eq("CP13 bateria na mecie", card[3].detail, "15 %"); check("CP13 bez korków bez podpisu", !card[0].detail.contains("HERE"))
+let jam = plan(["traffic": ["state": "on"]])
+check("CP13 podpis HERE", pl.variantRows(jam.variants[1]!, std, live: [:])[0].detail.hasSuffix("Czasy z korkami © HERE"))
+check("CP13 świeża zajętość", pl.variantRows(cheap, std, live: [cheap.stops[0].id: ionity])[2].detail.hasSuffix("wolne 5 z 6"))
+check("CP13 zła odpowiedź", CarPlan.parse([:], std, pl, to: gdansk, now: now) == nil)
+eq("CP13 cena w euro", nb(pl.planRows(plan([:], eur), busy: false, error: nil, eur)[1].detail).contains("17 €"), true) // 67,77 / 4,1
+var many = cheap; many.trip!.trip.stops = Array(repeating: cheap.stops[0], count: 7)
+check("CP13 dużo postojów mieści się w szablonie", pl.variantRows(many, std, live: [:]).count == 9 && pl.variantRows(many, std, live: [:])[7].detail == "+2")
+var bez = cheap; bez.trip!.trip.stops = []
+eq("CP13 bez ładowań", [pl.variantRows(bez, std, live: [:])[1].detail, String(pl.planRows(CarPlan(variants: [bez, nil, nil]), busy: false, error: nil, std)[0].detail.split(separator: "\n")[1])],
+   ["Bez ładowania do mety", "postoje: 0 · na miejscu zostanie 15 %"])
+var nieznana = (planJson["variants"] as! [[String: Any]]); var ns = nieznana[1]["stops"] as! [[String: Any]]; ns[0]["priceKnown"] = false; nieznana[1]["stops"] = ns
+let nc = plan(["variants": nieznana])
+check("CP13 nieznana cena", pl.planRows(nc, busy: false, error: nil, std)[0].detail.contains("\nbrak ceny · ") && nc.variants[0]!.trip!.trip.total == nil && nc.variants[0]!.stops[0].cost == nil)
+
+// ---------------- CP14: bateria na start i pytanie do planera ----------------
+typealias Bat = CarPlan.Battery
+func link(_ soc: Double, _ minutes: Double, _ status: String = "active") -> [String: Any] {
+    CarJson.object(json(["link": ["status": status, "soc": soc, "readAt": iso.string(from: Date(timeIntervalSince1970: (now - minutes * 60_000) / 1000))] as [String: Any]]))!
+}
+eq("CP14 z ustawień", CarPlan.battery(me, link: nil, now: now), Bat(soc: 62, live: false))
+eq("CP14 z auta", CarPlan.battery(me, link: link(47.4, 10), now: now), Bat(soc: 47, live: true))
+eq("CP14 stary odczyt", CarPlan.battery(me, link: link(47, 181), now: now), Bat(soc: 62, live: false))
+eq("CP14 rozłączone auto", CarPlan.battery(me, link: link(47, 10, "expired"), now: now), Bat(soc: 62, live: false))
+eq("CP14 bez niczego", CarPlan.battery([:], link: ["link": NSNull()], now: now), Bat(soc: 80, live: false))
+eq("CP14 plus i minus", [62, 65, 98, 100, 3].map { Bat(soc: $0, live: true).changed(up: true).soc } + [62, 65, 7, 5].map { Bat(soc: $0, live: true).changed(up: false).soc }, [65, 70, 100, 100, 5, 60, 60, 5, 5])
+eq("CP14 napis", [pl.batteryLine(nil), pl.batteryLine(Bat(soc: 47, live: true)), pl.batteryLine(Bat(soc: 62, live: false))], ["…", "47 % (z auta)", "62 % · sprawdź i popraw przyciskami − i +"])
+let req = CarJson.object(json(CarPlan.request(me, std, lat: 52.23, lon: 21.01, to: gdansk, soc: 62)))!
+for (k, v) in ["startSoc": 62, "targetSoc": 20, "reserveSoc": 12, "maxChargeSoc": 90, "highwaySpeedKmh": 120, "consumptionAdjustPercent": 3, "minKw": 100, "maxPricePerKwh": 2.8,
+               "fromLat": 52.23, "fromLon": 21.01, "toLat": 54.352, "toLon": 18.6466] { eq("CP14 \(k)", CarJson.num(req, k), v) }
+for (k, v) in ["avoidTolls": true, "avoidFerries": false, "includeMissing": true, "traffic": false, "serverRoads": true, "onlyPreferred": true, "roofBox": true, "maxPriceIsGross": true] { check("CP14 \(k)", req[k] is NSNumber && CarJson.flag(req, k) == v) }
+eq("CP14 napisy", [CarJson.str(req, "chargers"), CarJson.str(req, "trailer")], ["dc", "cargo"])
+eq("CP14 sieci", [req["preferredOperators"] as? [String], req["excludedOperators"] as? [String]], [["tesla"], ["orlen"]])
+check("CP14 bez pól ustawień", req["operators"] == nil && req["ignoreTraffic"] == nil && req["maxPriceTax"] == nil)
+let empty = CarPlan.request([:], std, lat: 1, lon: 2, to: gdansk, soc: 80)
+check("CP14 puste konto", empty["minKw"] as? Int == 50 && empty["traffic"] as? Bool == true && empty["onlyPreferred"] as? Bool == false)
+let treq = CarPlan.request(me, price(["gross": true, "tax": tax]), lat: 1, lon: 2, to: gdansk, soc: 80)
+check("CP14 podatki", treq["maxPriceTax"] as? String == "mixed" && treq["maxPriceTaxVat"] as? Bool == true && treq["maxPriceTaxPit"] as? Double == 19 && treq["maxPriceTaxCountry"] as? String == "PL")
+
+// ---------------- CP15: odmowy planera ----------------
+func refuse(_ code: Int, _ e: String?) -> [String] { pl.planRows(nil, busy: false, error: CarPlan.problem(code: code, error: e, pl), std).map(\.detail) }
+eq("CP15 bez Premium bez słowa o zakupie", refuse(402, "Planowanie jest w Premium"), ["Niedostępne dla tego konta", "–", "–"])
+eq("CP15 niezalogowany", refuse(401, nil)[0], "Nie jesteś zalogowany"); eq("CP15 bez sieci", refuse(0, nil)[0], CarText("pl").s("noNet"))
+eq("CP15 awaria", nb(refuse(500, nil)[0]), "Nie udało się policzyć trasy.\nSpróbuj za chwilę."); eq("CP15 powód z serwera", refuse(400, "Rezerwa 0–50 %")[0], "Rezerwa 0–50 %")
+eq("CP15 liczenie", pl.planRows(p13, busy: true, error: nil, std).map(\.detail), Array(repeating: "liczę trasę…", count: 3))
+let co = "Z 62% na starcie zasięg to ok. 198 km (nawet do 2% baterii), a do mety jest 284 km – brakuje ok. 86 km.", rada = "W zasięgu nie ma żadnej ładowarki. Podnieś limit."
+let nie = plan(["variants": (planJson["variants"] as! [[String: Any]]).map { $0.merging(["ok": false, "error": co + " " + rada, "stops": [Any]()]) { $1 } }])
+let nr = pl.planRows(nie, busy: false, error: nil, std)
+eq("CP15 długa odmowa", nr.map(\.detail), [co + "\n" + rada, "–", "Innej sensownej drogi nie ma"]); check("CP15 nie do otwarcia", nr.allSatisfy { $0.variant == nil })
+eq("CP15 kropka po skrócie", CarText.split("Za stacją ul. Prosta 5 jest dziura."), "Za stacją ul. Prosta 5 jest dziura.")
+eq("CP15 zablokowany rodzaj", pl.planRows(plan(["lockedKinds": ["cheapest"], "variants": [(planJson["variants"] as! [[String: Any]])[0]]]), busy: false, error: nil, std)[0].detail, "Niedostępne dla tego konta")
+for l in CarStrings.languages where l != "pl" { // polskie słowo na obcym ekranie = zapomniane tłumaczenie
+    let x = CarText(l), p = plan(["traffic": ["state": "on"]], std, x)
+    let t = (x.planRows(p, busy: false, error: nil, std).map { $0.title + $0.detail } + x.variantRows(p.variants[0]!, std, live: [:]).map { $0.title + $0.detail } + [x.batteryLine(Bat(soc: 5, live: false))]).joined()
+    for w in ["Najta", "Najszyb", "Bateria", "przyjazd", "postoje", "Ładowanie", "sprawdź", "Innej", "%1", "(null)"] { check("CP15 \(l) \(w)", !t.contains(w), t) }
+    check("CP15 \(l) nie każe sięgać po telefon", !["phone", "telefon", "телефон", "téléphone", "handy"].contains { x.s("planNoCar").lowercased().contains($0) })
+}
+
+// ---------------- CP16: jazda trasą wyznaczoną w aucie (kilometry z GPS) ----------------
+var own = cheap.trip!
+check("CP16 start", own.trip.own && own.trip.running(now) && own.trip.left == cheap.km && own.trip.total != nil && own.along.count == own.trip.stops.count)
+eq("CP16 Trasa", nb(pl.nextRows(own.trip, live: nil, now: now)[2].detail), "do 81 % · 18 min · 49 zł · 2,15 zł/kWh")
+eq("CP16 zapis i odczyt", try! JSONDecoder().decode(CarOwnTrip.self, from: JSONEncoder().encode(own)).trip.stops[0].name, own.trip.stops[0].name)
+check("CP16 pod ładowarką", own.advance(own.trip.stops[0].lat, own.trip.stops[0].lon, now: now) && own.trip.stops[0].here && !own.trip.stops[0].done)
+eq("CP16 napis pod ładowarką", pl.nextRows(own.trip, live: nil, now: now)[0].detail, "jesteś na miejscu")
+var ile = own.trip.left!
+for i in stride(from: own.road.count / 4, to: own.road.count - 1, by: 3) {
+    check("CP16 ruch \(i)", own.advance(own.road[i][0], own.road[i][1], now: now + Double(i) * 60_000) && own.trip.left! <= ile, own.trip.left!); ile = own.trip.left!
+}
+check("CP16 postój minął", own.trip.ahead.isEmpty && ile < 60, ile); eq("CP16 została meta", pl.nextTitle(own.trip), "Gdańsk")
+check("CP16 daleko od drogi liczby stoją", !own.advance(50.06, 19.94, now: now) && own.trip.left == ile)
+check("CP16 meta kończy", own.advance(54.352, 18.6466, now: now) && !own.trip.active)
+var skok = cheap.trip! // Mapy na wierzchu: EV Planner śpi i dostaje pozycję dopiero kawał drogi dalej
+let sr = skok.road.count / 2
+check("CP16 przerwa w pozycjach", skok.advance(skok.road[sr][0], skok.road[sr][1], now: now + 7_200_000) && skok.trip.ahead.isEmpty && skok.trip.staleMinutes(now + 7_200_000) == 0)
+var wraca = CarOwnTrip(trip: cheap.trip!.trip, road: [[52, 21], [52, 21.5], [52.001, 21.5], [52.001, 21]], along: [0], km: 70, perKm: 1) // tam i z powrotem tą samą drogą
+check("CP16 tam i z powrotem", wraca.advance(52.0006, 21.1, now: now) && wraca.trip.left! > 55, wraca.trip.left!)
+let gesta = (0..<20_000).map { [52 + Double($0) * 0.0001, 21.0] }, rzadka = CarPlan.thin(gesta)
+check("CP16 przerzedzona droga", rzadka.count <= 3000 && rzadka.count > 1000 && rzadka.last! == gesta.last! && rzadka[0] == gesta[0], rzadka.count)
 
 print("Testy CarPlay: \(ok) dobrze, \(bad) źle")
 exit(bad == 0 ? 0 : 1)

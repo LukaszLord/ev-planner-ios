@@ -112,7 +112,7 @@ struct CarPrice {
     var sym = "zł", rate = 1.0
     var tax = false, vatPayer = false
     var incomeRate = 0.0, vatShare = 0.5, costShare = 0.75
-    var taxCountry: String?
+    var taxCountry: String?, taxMode = "mixed"
     var netCostIn: Set<String> = []
 
     /// json = cały zapis jazdy; nil = strona nie podała sposobu liczenia (zostaje poprzedni).
@@ -127,6 +127,7 @@ struct CarPrice {
             p.vatPayer = CarJson.flag(t, "vatPayer")
             p.incomeRate = min(max(CarJson.num(t, "rate") ?? 0, 0), 50)
             let full = CarJson.str(t, "mode") == "business"
+            p.taxMode = full ? "business" : "mixed"
             p.vatShare = CarJson.num(t, "vatShare") ?? (full ? 1 : 0.5)
             p.costShare = CarJson.num(t, "costShare") ?? (full ? 1 : 0.75)
             p.taxCountry = CarJson.str(t, "country")

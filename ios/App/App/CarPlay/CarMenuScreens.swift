@@ -22,10 +22,13 @@ final class CarMenuScreen: CarScreen {
         trip = CarTripStore.running != nil
         var a: [CPListItem] = []
         if trip == true { a.append(item("trip", "tripSub", "arrow.triangle.turn.up.right.diamond") { $0.openTrip() }) }
+        a.append(item("plan", "planSub", "flag.checkered") { $0.push(CarDestScreen($0)) })
         a.append(item("cheapest", "cheapestSub", "tag") { $0.push(CarNearbyScreen($0, .cheap)) })
         a.append(item("mine", "mineSub", "star") { $0.push(CarNearbyScreen($0, .mine)) })
         // szukanie z klawiaturą Apple dopuszcza w tej kategorii od iOS 27; wcześniej szablon zamknąłby aplikację
-        if #available(iOS 27.0, *) { a.append(item("search", "searchSub", "magnifyingglass") { $0.push(CarSearchScreen($0)) }) }
+        if #available(iOS 27.0, *) { a.append(item("search", "searchSub", "magnifyingglass") { ui in
+            ui.push(CarSearchScreen(ui) { [weak ui] p in if let ui { ui.push(CarNearbyScreen(ui, .place(p.name, p.lat, p.lon))) } })
+        }) }
         a.append(item("filters", "filtersSub", "slider.horizontal.3") { $0.push(CarFilterScreen($0)) })
         list.updateSections([CPListSection(items: a)])
     }
@@ -92,16 +95,17 @@ final class CarChoiceScreen: CarScreen {
     func tripChanged() { }
 }
 
-/// „Szukaj miejsca” – miasto albo adres, potem ładowarki w tej okolicy. Klawiaturę daje CarPlay; wiele aut blokuje ją w jeździe.
+/// Szukanie miasta albo adresu: „Szukaj miejsca” (potem ładowarki w okolicy) i cel w „Wyznacz trasę”. Klawiaturę daje CarPlay; wiele aut blokuje ją w jeździe.
 @MainActor
 final class CarSearchScreen: NSObject, CarScreen, CPSearchTemplateDelegate {
     private let search = CPSearchTemplate()
     private weak var ui: CarUI?
     private var last = ""
+    private let picked: (CarSpot) -> Void
     var template: CPTemplate { search }
 
-    init(_ ui: CarUI) {
-        self.ui = ui
+    init(_ ui: CarUI, _ picked: @escaping (CarSpot) -> Void) {
+        self.ui = ui; self.picked = picked
         super.init()
         search.delegate = self
     }
@@ -132,7 +136,7 @@ final class CarSearchScreen: NSObject, CarScreen, CPSearchTemplateDelegate {
     }
 
     func searchTemplate(_ t: CPSearchTemplate, selectedResult item: CPListItem, completionHandler done: @escaping () -> Void) {
-        if let p = item.userInfo as? CarSpot, let ui { ui.push(CarNearbyScreen(ui, .place(p.name, p.lat, p.lon))) }
+        if let p = item.userInfo as? CarSpot { picked(p) }
         done()
     }
 }

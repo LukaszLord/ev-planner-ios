@@ -41,7 +41,7 @@ jobs:
         working-directory: ci/testy-carplay
         run: |
           P=../../ios/App/App/CarPlay
-          swiftc main.swift $P/CarStrings.swift $P/CarTrip.swift $P/CarStation.swift $P/CarList.swift $P/CarText.swift -o "$RUNNER_TEMP/testy"
+          swiftc main.swift $P/CarStrings.swift $P/CarTrip.swift $P/CarStation.swift $P/CarList.swift $P/CarText.swift $P/CarPlan.swift -o "$RUNNER_TEMP/testy"
           "$RUNNER_TEMP/testy"
       # always(): przy błędzie testów i tak chcemy wiedzieć, czy reszta się kompiluje (jedno uruchomienie zamiast dwóch)
       - name: Budowa na symulator
@@ -50,6 +50,8 @@ jobs:
           set -o pipefail
           npm ci && npx cap sync ios
           cd ios/App
+          # zdjęcia robimy na przykładowych danych z serwera próbnego na tym samym Macu (http://localhost), na co iOS musi mieć zgodę
+          /usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity dict' -c 'Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true' App/Info.plist
           # podpis „-” (bez konta Apple) wystarcza symulatorowi, żeby zobaczył uprawnienie CarPlay
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 \

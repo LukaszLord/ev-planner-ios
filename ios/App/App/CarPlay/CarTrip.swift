@@ -6,9 +6,9 @@
 
 import Foundation
 
-struct CarTrip {
+struct CarTrip: Codable {
     /// Jeden postój na ładowanie.
-    struct Stop {
+    struct Stop: Codable {
         var id = 0                  // numer stacji w EV Plannerze (0 = nieznany)
         var name = ""
         var lat = 0.0, lon = 0.0
@@ -22,6 +22,7 @@ struct CarTrip {
 
     var at = 0.0                    // kiedy policzone (ms od 1970)
     var active = false
+    var own = false                 // trasa wyznaczona w aucie: kilometry liczy telefon z GPS (CarOwnTrip), nie strona
     var lang: String?, to: String?, total: String?
     var toLat: Double?, toLon: Double?           // meta
     var lat: Double?, lon: Double?               // auto

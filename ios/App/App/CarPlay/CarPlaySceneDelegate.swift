@@ -1,8 +1,9 @@
 // EV Planner – ekran auta (Apple CarPlay, kategoria „EV charging”), gotowe szablony Apple. Układ jak w Android Auto 1.1.1:
 //   W pobliżu (na spodzie) – mapa Apple z cenami na pinezkach i lista; u góry Menu, Filtry, a w czasie jazdy Trasa (CarNearbyScreen),
-//   Menu    – Trasa, Najtańsze, Moje stacje, Szukaj miejsca, Filtry (CarMenuScreens),
+//   Menu    – Trasa, Wyznacz trasę, Najtańsze, Moje stacje, Szukaj miejsca, Filtry (CarMenuScreens),
 //   Filtry  – promień, moc, tylko wolne, kolejność (CarMenuScreens),
 //   Trasa   – następny postój, bateria, ładowanie, wolne miejsca, meta; „Postoje” otwiera ich mapę (CarTripScreens),
+//   Wyznacz trasę – cel, bateria i trzy warianty, karta wariantu z „Jedź” (CarPlanScreens),
 //   Karta   – cena, koszt 10 → 80 %, wolne miejsca, dojazd; „Jedź” i „Zapisz” (CarStationScreen).
 // Czego Apple nie pozwala w tej kategorii: własna mapa z linią trasy (tylko aplikacje nawigacyjne), meta na mapie
 // (tylko ładowarki) i więcej niż 12 pinezek naraz.
@@ -20,6 +21,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     func templateApplicationScene(_ s: CPTemplateApplicationScene, didConnect c: CPInterfaceController) {
         ui = CarUI(c, s)
         ui?.start()
+        #if targetEnvironment(simulator)
+        if let ui { CarDemo.start(ui) }
+        #endif
         NotificationCenter.default.addObserver(self, selector: #selector(tripChanged), name: CarTripStore.changed, object: nil)
         timer = Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
     }
@@ -68,7 +72,11 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
         controller = c; scene = s
         super.init()
         c.delegate = self
-        place.moved = { [weak self] in (self?.screens.first as? CarNearbyScreen)?.moved(); (self?.top as? CarNearbyScreen)?.moved() }
+        place.moved = { [weak self] in
+            if let l = self?.place.fresh?.coordinate { CarTripStore.moved(l.latitude, l.longitude) }
+            (self?.screens.first as? CarNearbyScreen)?.moved()
+            (self?.top as? CarNearbyScreen)?.moved()
+        }
     }
 
     func start() {
@@ -93,25 +101,33 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
     // MARK: - przechodzenie między ekranami
 
     private var top: CarScreen? { controller.topTemplate.flatMap { t in screens.first { $0.template === t } } }
+    #if targetEnvironment(simulator)
+    var demoTop: CarScreen? { top }
+    var demoStack: String { controller.templates.map { t in screens.first { $0.template === t }.map { String(describing: type(of: $0)) } ?? "?" }.joined(separator: "-") }
+    #endif
     func isTop(_ s: CarScreen) -> Bool { controller.topTemplate === s.template }
 
-    func push(_ s: CarScreen) {
+    func push(_ s: CarScreen, then: (() -> Void)? = nil) {
         guard !pushing, controller.templates.count < CarUI.maxDepth else { return } // podwójne stuknięcie albo za głęboko
         pushing = true
         // ekrany, z których kierowca już wrócił, nie są potrzebne
         screens.removeAll { x in !controller.templates.contains { $0 === x.template } }
         screens.append(s)
-        controller.pushTemplate(s.template, animated: true) { [weak self] _, _ in Task { @MainActor in self?.pushing = false } }
+        controller.pushTemplate(s.template, animated: true) { [weak self] _, _ in Task { @MainActor in self?.pushing = false; then?() } }
+    }
+    /// Cofa do ekranu, który już jest na stosie.
+    func back(to s: CarScreen, then: @escaping () -> Void) {
+        controller.pop(to: s.template, animated: true) { _, _ in Task { @MainActor in then() } }
     }
     func back() { controller.popTemplate(animated: true, completion: nil) }
     func home(then: (() -> Void)? = nil) {
         controller.popToRootTemplate(animated: true) { _, _ in Task { @MainActor in then?() } }
     }
     /// Trasa zawsze leży prosto na „W pobliżu”, żeby starczyło głębokości na Postoje i kartę.
-    func openTrip() {
+    func openTrip(then: (() -> Void)? = nil) {
         guard CarTripStore.running != nil else { return }
-        if controller.templates.count <= 1 { push(CarTripScreen(self)); return }
-        home { [weak self] in if let self { self.push(CarTripScreen(self)) } }
+        if controller.templates.count <= 1 { push(CarTripScreen(self), then: then); return }
+        home { [weak self] in if let self { self.push(CarTripScreen(self), then: then) } }
     }
 
     nonisolated func templateDidAppear(_ t: CPTemplate, animated: Bool) {
@@ -128,6 +144,8 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
     /// Co minutę: wiek danych, zajętość, kilometry; jazda mogła też wygasnąć (12 h ciszy).
     func tick() {
         guard onScreen else { return }
+        // auto stojące w miejscu nie zgłasza ruchu: bez tego trasa wyznaczona w aucie wyglądałaby na nieaktualną
+        if CarTripStore.running?.own == true { Task { if let l = await place.current()?.coordinate { CarTripStore.moved(l.latitude, l.longitude) } } }
         tripChanged()
         top?.refresh()
     }
@@ -162,7 +180,7 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
         CPTextButton(title: text.s("drive"), textStyle: .confirm) { [weak self] _ in self?.drive(lat, lon) }
     }
     /// Mapy Apple na ekranie auta (scene.open – tak każe Apple; UIApplication.open otworzyłoby je na telefonie).
-    private func drive(_ lat: Double, _ lon: Double) {
+    func drive(_ lat: Double, _ lon: Double) {
         guard let u = URL(string: String(format: "maps://?daddr=%.6f,%.6f&dirflg=d", lat, lon)) else { return }
         scene?.open(u, options: nil) { [weak self] ok in Task { @MainActor in if !ok { self?.message("noNav") } } }
     }

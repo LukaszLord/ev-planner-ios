@@ -22,10 +22,12 @@ d=json.load(sys.stdin)['devices']; k=max((k for k in d if 'iOS' in k and any('iP
 print([x['udid'] for x in d[k] if 'iPhone' in x['name']][0]); print(k,file=sys.stderr)")
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b | tail -1
 
-# 2. Aplikacja: zgoda na lokalizację, pozycja pod Radzyminem
+# 2. Serwer próbny z przykładowymi danymi; aplikacja: zgoda na lokalizację, pozycja w Warszawie
+python3 "$(dirname "$0")/serwer-probny.py" > "$OUT/serwer.log" 2>&1 &
+SERWER=$!
 xcrun simctl install "$UDID" "$APP" || exit 1
 xcrun simctl privacy "$UDID" grant location-always $ID
-xcrun simctl location "$UDID" set 52.41,21.18
+xcrun simctl location "$UDID" set 52.2297,21.0122
 defaults write com.apple.iphonesimulator CarPlay -bool YES
 open -a Simulator --args -CurrentDeviceUDID "$UDID"; sleep 12
 
@@ -40,6 +42,23 @@ xcrun simctl io "$UDID" enumerate | head -60
 xcrun simctl io "$UDID" screenshot --display=external "$OUT/auto.png"; pokaz "$OUT/auto.png" auto
 ekran ekran
 
-# 4. Awarie aplikacji, jeśli były
+# 4. Zdjęcia kolejnych ekranów. Najpierw trzeba otworzyć EV Planner na ekranie auta (stuknięcie w ikonę).
+co() { curl -s "http://localhost:8123/rob?co=$1" >/dev/null; sleep "${2:-4}"; }
+foto() { xcrun simctl io "$UDID" screenshot --display=external "$OUT/$1.png"; pokaz "$OUT/$1.png" "$1"; }
+if grep -q pokaz "$OUT/serwer.log"; then
+  foto 01-w-poblizu
+  co menu; foto 02-menu
+  co "wiersz%201"; foto 03-cel
+  co "wiersz%200" 6; foto 04-warianty          # iOS 26: bez wiersza „Szukaj miejsca”
+  co "wiersz%201"; foto 05-wariant
+  co jedz 8; foto 06-mapy-apple
+  co trasa; foto 07-trasa
+  co postoje; foto 08-postoje
+  co w-dol; co karta; foto 09-karta
+  co w-dol; co menu; co "wiersz%204"; foto 10-filtry
+fi
+tail -40 "$OUT/serwer.log"; kill $SERWER
+
+# 5. Awarie aplikacji, jeśli były
 for f in ~/Library/Logs/DiagnosticReports/App*.ips; do [ -f "$f" ] && head -c 6000 "$f"; done
 exit 0
