@@ -26,12 +26,12 @@ jobs:
   # Ekran auta (CarPlay): testy treści, budowa na symulator z uprawnieniem CarPlay i zdjęcia. Nie tworzy pliku IPA.
   symulator:
     if: ${{ inputs.symulator }}
-    # ta sama maszyna co przy budowie IPA. Próbna „xcode-27” 27.12 nie została przydzielona przez 15 minut;
-    # „Szukaj miejsca” (CarPlay dopiero od iOS 27) na symulatorze iOS 26 się więc nie pokaże
-    runs-on: macos-26
+    # Mac z procesorem Intel: 27.12 trzy próby na maszynach arm64 (macos-26, xcode-27) padły, bo GitHub nie miał wolnej.
+    # „Szukaj miejsca” (CarPlay dopiero od iOS 27) na symulatorze iOS 26 się nie pokaże
+    runs-on: macos-26-intel
     # to próba w trakcie pisania: jej kłopot widać w dzienniku, a przebieg nie robi się czerwony i nie wysyła maila
     continue-on-error: true
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,12 +54,12 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity dict' -c 'Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true' App/Info.plist
           # podpis „-” (bez konta Apple) wystarcza symulatorowi, żeby zobaczył uprawnienie CarPlay
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS="$(uname -m)" \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual EVP_ENTITLEMENTS=App/EVPlannerCarPlay.entitlements build > "$RUNNER_TEMP/b.log" 2>&1 \
             || { grep -E 'error:|warning: .*CarPlay' "$RUNNER_TEMP/b.log" | sort -u | head -60; tail -15 "$RUNNER_TEMP/b.log"; exit 1; }
           grep -E 'App/CarPlay/.*warning:' "$RUNNER_TEMP/b.log" | sort -u || true
       - name: Symulator z ekranem CarPlay
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: ci/symulator-carplay.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
 
   ios:
