@@ -115,11 +115,7 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
         screens.append(s)
         controller.pushTemplate(s.template, animated: true) { [weak self] _, _ in Task { @MainActor in self?.pushing = false; then?() } }
     }
-    /// Cofa do ekranu, który już jest na stosie.
-    func back(to s: CarScreen, then: @escaping () -> Void) {
-        controller.pop(to: s.template, animated: true) { _, _ in Task { @MainActor in then() } }
-    }
-    func back() { controller.popTemplate(animated: true, completion: nil) }
+    func back(then: (() -> Void)? = nil) { controller.popTemplate(animated: true) { _, _ in Task { @MainActor in then?() } } }
     func home(then: (() -> Void)? = nil) {
         controller.popToRootTemplate(animated: true) { _, _ in Task { @MainActor in then?() } }
     }
@@ -157,8 +153,8 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
     }
 
     /// Pytanie o świeżą zajętość wszystkich postojów przed autem.
-    func refreshStops(_ done: @escaping () -> Void) {
-        guard let ids = CarTripStore.running?.ahead.map(\.id), !ids.isEmpty else { return }
+    func refreshStops(_ t: CarTrip?, _ done: @escaping () -> Void) {
+        guard let ids = t?.ahead.map(\.id), !ids.isEmpty else { return }
         Task {
             guard let l = await CarApi.byIds(ids) else { return } // bez sieci zostają poprzednie dane
             live = Dictionary(l.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })

@@ -1,5 +1,5 @@
 // EV Planner – CarPlay: teksty ekranu auta w 6 językach aplikacji.
-// Przeniesione z Android Auto 1.1.2 (android/…/res/values*/strings_auto.xml), żeby oba auta mówiły tak samo; zmiany robić w obu miejscach.
+// Przeniesione z Android Auto 1.1.4 (android/…/res/values*/strings_auto.xml), żeby oba auta mówiły tak samo; zmiany robić w obu miejscach.
 // Różnice: noPermission, mineFull, login i planNoCar tylko stwierdzają fakt (Apple zabrania kazać sięgać po telefon),
 // a searching, details, noRecent i endTrip są tylko dla CarPlay.
 // %1$@ = napis, %1$ld = liczba (wstawia je CarText.s).
@@ -12,7 +12,7 @@ enum CarStrings {
     static let all: [String: [String: String]] = [
         "trip": ["pl": "Trasa", "en": "Route", "uk": "Маршрут", "de": "Route", "fr": "Trajet", "nl": "Route"],
         "nearby": ["pl": "W pobliżu", "en": "Nearby", "uk": "Поруч", "de": "In der Nähe", "fr": "À proximité", "nl": "In de buurt"],
-        "cheapest": ["pl": "Najtańsze", "en": "Cheapest", "uk": "Найдешевші", "de": "Günstigste", "fr": "Moins chères", "nl": "Goedkoopste"],
+        "cheapest": ["pl": "Najtańsze stacje", "en": "Cheapest chargers", "uk": "Найдешевші станції", "de": "Günstigste Ladesäulen", "fr": "Bornes les moins chères", "nl": "Goedkoopste laadpalen"],
         "stops": ["pl": "Postoje", "en": "Stops", "uk": "Зупинки", "de": "Stopps", "fr": "Arrêts", "nl": "Stops"],
         "drive": ["pl": "Jedź", "en": "Go", "uk": "Їхати", "de": "Los", "fr": "Y aller", "nl": "Rijden"],
         "next": ["pl": "Następny postój", "en": "Next stop", "uk": "Наступна зупинка", "de": "Nächster Stopp", "fr": "Prochain arrêt", "nl": "Volgende stop"],
@@ -90,7 +90,8 @@ enum CarStrings {
         "planFastest": ["pl": "Najszybsza", "en": "Fastest", "uk": "Найшвидший", "de": "Schnellste", "fr": "Le plus rapide", "nl": "Snelste"],
         "planOther": ["pl": "Inna droga", "en": "Another route", "uk": "Інша дорога", "de": "Andere Strecke", "fr": "Autre route", "nl": "Andere route"],
         "planBattery": ["pl": "Bateria na start", "en": "Battery at start", "uk": "Батарея на старті", "de": "Akku beim Start", "fr": "Batterie au départ", "nl": "Accu bij vertrek"],
-        "planCheck": ["pl": "sprawdź i popraw przyciskami − i +", "en": "check and adjust with − and +", "uk": "перевірте й виправте кнопками − і +", "de": "prüfen und mit − und + anpassen", "fr": "vérifiez et ajustez avec − et +", "nl": "controleer en pas aan met − en +"],
+        "planCheck": ["pl": "stuknij, aby zmienić", "en": "tap to change", "uk": "торкніться, щоб змінити", "de": "zum Ändern antippen", "fr": "touchez pour modifier", "nl": "tik om te wijzigen"],
+        "planBack": ["pl": "Wróć strzałką, trasa przeliczy się sama.", "en": "Go back with the arrow, the route updates by itself.", "uk": "Поверніться стрілкою, маршрут перерахується сам.", "de": "Mit dem Pfeil zurück, die Route wird neu berechnet.", "fr": "Revenez avec la flèche, le trajet se recalcule tout seul.", "nl": "Ga terug met de pijl, de route wordt opnieuw berekend."],
         "planBusy": ["pl": "liczę trasę…", "en": "planning the route…", "uk": "рахую маршрут…", "de": "Route wird berechnet…", "fr": "calcul du trajet…", "nl": "route berekenen…"],
         "planStops": ["pl": "postoje: %1$ld", "en": "stops: %1$ld", "uk": "зупинки: %1$ld", "de": "Stopps: %1$ld", "fr": "arrêts : %1$ld", "nl": "stops: %1$ld"],
         "planFailed": ["pl": "Nie udało się policzyć trasy. Spróbuj za chwilę.", "en": "The route could not be planned. Try again in a moment.", "uk": "Не вдалося порахувати маршрут. Спробуйте за мить.", "de": "Die Route konnte nicht berechnet werden. Bitte gleich noch einmal versuchen.", "fr": "Impossible de calculer le trajet. Réessayez dans un instant.", "nl": "De route kon niet worden berekend. Probeer het zo nog eens."],

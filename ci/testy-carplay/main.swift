@@ -171,7 +171,7 @@ for z in ["", "x", "7|0|distance|true|1", "||||"] { eq("CP09 zły zapis", CarFil
 eq("CP09 nieznane wartości = domyślne", CarFilters("33|77|cena|true").key, "30|0|distance|true")
 eq("CP09 tytuł", pl.listTitle(.near, CarFilters(), shownKm: 30), "W pobliżu · 30 km")
 eq("CP09 tytuł z filtrami", pl.listTitle(.near, CarFilters("50|150|power|true"), shownKm: 100), "Najmocniejsze · 100 km · od 150 kW · wolne")
-eq("CP09 najtańsze", pl.listTitle(.cheap, CarFilters("20|0|power|false"), shownKm: 20), "Najtańsze · 20 km")
+eq("CP09 najtańsze", pl.listTitle(.cheap, CarFilters("20|0|power|false"), shownKm: 20), "Najtańsze stacje · 20 km")
 eq("CP09 moje bez promienia", pl.listTitle(.mine, CarFilters("20|150|price|true"), shownKm: 20), "Moje stacje")
 eq("CP09 miejsce", pl.listTitle(.place("Radzymin", 1, 2), CarFilters(), shownKm: 30), "Radzymin · 30 km")
 eq("CP09 nazwy", CarFilters.powers.map(pl.powerName) + CarFilters.orders.map(pl.orderName),
@@ -269,7 +269,7 @@ eq("CP14 stary odczyt", CarPlan.battery(me, link: link(47, 181), now: now), Bat(
 eq("CP14 rozłączone auto", CarPlan.battery(me, link: link(47, 10, "expired"), now: now), Bat(soc: 62, live: false))
 eq("CP14 bez niczego", CarPlan.battery([:], link: ["link": NSNull()], now: now), Bat(soc: 80, live: false))
 eq("CP14 plus i minus", [62, 65, 98, 100, 3].map { Bat(soc: $0, live: true).changed(up: true).soc } + [62, 65, 7, 5].map { Bat(soc: $0, live: true).changed(up: false).soc }, [65, 70, 100, 100, 5, 60, 60, 5, 5])
-eq("CP14 napis", [pl.batteryLine(nil), pl.batteryLine(Bat(soc: 47, live: true)), pl.batteryLine(Bat(soc: 62, live: false))], ["…", "47 % (z auta)", "62 % · sprawdź i popraw przyciskami − i +"])
+eq("CP14 napis", [pl.batteryLine(nil), pl.batteryLine(Bat(soc: 47, live: true)), pl.batteryLine(Bat(soc: 62, live: false))], ["…", "47 % (z auta) · stuknij, aby zmienić", "62 % · stuknij, aby zmienić"])
 let req = CarJson.object(json(CarPlan.request(me, std, lat: 52.23, lon: 21.01, to: gdansk, soc: 62)))!
 for (k, v) in ["startSoc": 62, "targetSoc": 20, "reserveSoc": 12, "maxChargeSoc": 90, "highwaySpeedKmh": 120, "consumptionAdjustPercent": 3, "minKw": 100, "maxPricePerKwh": 2.8,
                "fromLat": 52.23, "fromLon": 21.01, "toLat": 54.352, "toLon": 18.6466] { eq("CP14 \(k)", CarJson.num(req, k), v) }
@@ -318,8 +318,14 @@ check("CP16 meta kończy", own.advance(54.352, 18.6466, now: now) && !own.trip.a
 var skok = cheap.trip! // Mapy na wierzchu: EV Planner śpi i dostaje pozycję dopiero kawał drogi dalej
 let sr = skok.road.count / 2
 check("CP16 przerwa w pozycjach", skok.advance(skok.road[sr][0], skok.road[sr][1], now: now + 7_200_000) && skok.trip.ahead.isEmpty && skok.trip.staleMinutes(now + 7_200_000) == 0)
-var wraca = CarOwnTrip(trip: cheap.trip!.trip, road: [[52, 21], [52, 21.5], [52.001, 21.5], [52.001, 21]], along: [0], km: 70, perKm: 1) // tam i z powrotem tą samą drogą
+var wraca = CarOwnTrip(trip: cheap.trip!.trip, road: [[52, 21], [52, 21.5], [52.001, 21.5], [52.001, 21]], along: [0], drive: [0], km: 70, driving: 70) // tam i z powrotem tą samą drogą
 check("CP16 tam i z powrotem", wraca.advance(52.0006, 21.1, now: now) && wraca.trip.left! > 55, wraca.trip.left!)
+// miasto wolniej niż autostrada: czas do postoju z godzin planera, nie ze średniej
+let prosta = CarOwnTrip(trip: cheap.trip!.trip, road: [[52, 21], [53, 21]], along: [20], drive: [40], km: 120, driving: 100)
+eq("CP16 minuty odcinkami", [0, 10, 20, 70, 120, 130].map(prosta.minutes), [0, 20, 40, 70, 100, 100])
+let start = cheap.trip!, t0 = start.trip.stops[0].min!
+var rusza = start; _ = rusza.advance(rusza.road[0][0], rusza.road[0][1], now: now)
+check("CP16 na starcie te same minuty co w planie", abs(rusza.trip.stops[0].min! - t0) < 1 && abs(rusza.trip.arrival! - now - cheap.total * 60_000) < 90_000, "\(rusza.trip.stops[0].min!) \(t0) \((rusza.trip.arrival! - now) / 60_000) \(cheap.total)")
 let gesta = (0..<20_000).map { [52 + Double($0) * 0.0001, 21.0] }, rzadka = CarPlan.thin(gesta)
 check("CP16 przerzedzona droga", rzadka.count <= 3000 && rzadka.count > 1000 && rzadka.last! == gesta.last! && rzadka[0] == gesta[0], rzadka.count)
 

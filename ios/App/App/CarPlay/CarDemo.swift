@@ -22,16 +22,20 @@ enum CarDemo {
         }
     }
 
-    /// Polecenia: „w-dol” = na sam spód, „menu” / „trasa” / „postoje” / „karta” = otwórz ekran, „jedz” = ruszaj wariantem,
+    /// Polecenia: „w-dol” = na sam spód, „menu” / „trasa” / „postoje” / „karta” = otwórz ekran, „jedz” = ruszaj wariantem
+    /// (bez map), „mapy” = podaj trasę Mapom Apple, „wstecz” = strzałka,
     /// „wiersz N” = stuknij N-ty wiersz listy.
     private static func run(_ c: String, _ ui: CarUI) {
         switch c {
         case "w-dol": ui.home()
+        case "wstecz": ui.back()
         case "menu": ui.push(CarMenuScreen(ui))
         case "trasa": ui.openTrip()
         case "postoje": ui.push(CarStopsScreen(ui))
+        case "postoje-wariantu": if let v = ui.demoTop as? CarVariantScreen { ui.push(CarStopsScreen(ui, v.v.trip?.trip)) }
         case "karta": ui.push(CarStationScreen(ui, 101, "Orlen Charge Marki", 52.325, 21.105, nil))
-        case "jedz": (ui.demoTop as? CarVariantScreen)?.drive()
+        case "jedz": (ui.demoTop as? CarVariantScreen)?.drive(maps: false)
+        case "mapy": if let t = CarTripStore.running { ui.drive(t.route) }
         default:
             guard let n = c.split(separator: " ").last.flatMap({ Int($0) }), let l = ui.demoTop?.template as? CPListTemplate else { return }
             let items = l.sections.flatMap(\.items)

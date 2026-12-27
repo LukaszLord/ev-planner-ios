@@ -1,5 +1,5 @@
 // EV Planner – CarPlay: „Wyznacz trasę” – cel, bateria z trzema wariantami i karta wariantu (treść: CarPlan.swift).
-// Głębokość: W pobliżu › Menu › Cel › Warianty › Wariant to pięć ekranów, czyli limit Apple. Dlatego szukanie celu po wyborze znika ze stosu.
+// Limit Apple to pięć ekranów, dlatego po wyborze celu Menu i szukanie znikają: W pobliżu › Warianty › Wariant (albo Trasa) › Postoje › Karta.
 
 import CarPlay
 
@@ -36,7 +36,7 @@ final class CarDestScreen: CarScreen {
             let i = CPListItem(text: ui.text.s("search"), detailText: nil, image: UIImage(systemName: "magnifyingglass"))
             i.accessoryType = .disclosureIndicator
             i.handler = { [weak self] _, done in
-                if let self, let ui = self.ui { ui.push(CarSearchScreen(ui) { [weak self] p in if let self { self.ui?.back(to: self) { self.open(p) } } }) }
+                if let self, let ui = self.ui { ui.push(CarSearchScreen(ui) { [weak self] p in self?.open(p) }) }
                 done()
             }
             a.append(i)
@@ -54,16 +54,20 @@ final class CarDestScreen: CarScreen {
         list.updateSections([CPListSection(items: a)])
     }
 
-    private func open(_ p: CarSpot) { if let ui { ui.push(CarPlanScreen(ui, p)) } }
+    private func open(_ p: CarSpot) { ui?.home { [weak ui] in if let ui { ui.push(CarPlanScreen(ui, p)) } } }
 }
 
-/// Bateria na start (− i + u góry) i trzy warianty do wybranego celu.
+/// Bateria na start (stuknięcie otwiera CarBatteryScreen) i trzy warianty do wybranego celu.
 @MainActor
 final class CarPlanScreen: CarScreen {
     /// Kierowca stuka − / + kilka razy z rzędu; liczymy dopiero, gdy skończy.
     private static let settleNs: UInt64 = 1_500_000_000
 
+    /// Po tylu ms pozycja i bateria z planu są nieaktualne.
+    private static let oldMs = 10 * 60_000.0
+
     private let list: CPListTemplate, to: CarSpot
+    private var counted = 0.0
     private weak var ui: CarUI?
     private var me: [String: Any]?, battery: CarPlan.Battery?, plan: CarPlan?, error: String?
     private var busy = true
@@ -73,17 +77,20 @@ final class CarPlanScreen: CarScreen {
     init(_ ui: CarUI, _ to: CarSpot) {
         self.ui = ui; self.to = to
         list = CPListTemplate(title: to.name, sections: [])
-        list.trailingNavigationBarButtons = [
-            CPBarButton(title: "+") { [weak self] _ in self?.change(up: true) },
-            CPBarButton(title: "−") { [weak self] _ in self?.change(up: false) }]
         show()
     }
     deinit { work?.cancel() }
 
-    func refresh() { if work == nil { count(after: 0) } } // plan sam się nie zmienia, liczymy raz
+    /// Plan sam się nie zmienia, liczymy raz. Po dłuższej jeździe (powrót strzałką z „Trasy”) od nowa: z miejsca, gdzie auto teraz jest.
+    func refresh() {
+        guard ui?.isTop(self) == true, work == nil || (!busy && CarTrip.nowMs() - counted >= CarPlanScreen.oldMs) else { return }
+        if work != nil { me = nil; battery = nil }
+        count(after: 0)
+    }
+    var batteryText: String { ui?.text.battery(battery) ?? "" }
     func tripChanged() { }
 
-    private func change(up: Bool) {
+    func change(up: Bool) {
         guard let b = battery else { return }
         battery = b.changed(up: up)
         count(after: CarPlanScreen.settleNs)
@@ -96,7 +103,7 @@ final class CarPlanScreen: CarScreen {
         work = Task { [weak self] in
             if ns > 0 { try? await Task.sleep(nanoseconds: ns) }
             guard !Task.isCancelled, let r = await self?.answer(), !Task.isCancelled, let self else { return }
-            busy = false; plan = r.0; error = r.1
+            busy = false; plan = r.0; error = r.1; counted = CarTrip.nowMs()
             show()
         }
     }
@@ -128,6 +135,8 @@ final class CarPlanScreen: CarScreen {
     private func show() {
         guard let ui else { return }
         let b = CPListItem(text: ui.text.s("planBattery"), detailText: ui.text.batteryLine(battery), image: UIImage(systemName: "battery.75"))
+        b.accessoryType = .disclosureIndicator
+        b.handler = { [weak self] _, done in if let self, let ui = self.ui, battery != nil { ui.push(CarBatteryScreen(ui, self)) }; done() }
         let rows = ui.text.planRows(plan, busy: busy, error: error, CarTripStore.price).map { r -> CPListItem in
             let i = CPListItem(text: r.title, detailText: r.detail)
             if let k = r.variant, let v = plan?.variants[k] {
@@ -140,17 +149,42 @@ final class CarPlanScreen: CarScreen {
     }
 }
 
-/// Jeden wariant: czas, koszt, postoje. „Jedź” zaczyna jazdę: Trasa na „W pobliżu”, a potem Mapy Apple z całą trasą i postojami.
+/// Bateria na start: duże „− 5 %” i „+ 5 %”. Trasa liczy się na nowo na ekranie wariantów pod spodem.
+@MainActor
+final class CarBatteryScreen: CarScreen {
+    private let info: CPInformationTemplate, plan: CarPlanScreen
+    private weak var ui: CarUI?
+    var template: CPTemplate { info }
+
+    init(_ ui: CarUI, _ plan: CarPlanScreen) {
+        self.ui = ui; self.plan = plan
+        info = CPInformationTemplate(title: ui.text.s("planBattery"), layout: .leading, items: [], actions: [])
+        info.actions = [step("− 5 %", up: false), step("+ 5 %", up: true)]
+        refresh()
+    }
+    func refresh() { if let ui { info.items = [CPInformationItem(title: plan.batteryText, detail: ui.text.s("planBack"))] } }
+    func tripChanged() { }
+
+    private func step(_ title: String, up: Bool) -> CPTextButton {
+        CPTextButton(title: title, textStyle: .normal) { [weak self] _ in self?.plan.change(up: up); self?.refresh() }
+    }
+}
+
+/// Jeden wariant: czas, koszt, postoje. „Jedź” zaczyna jazdę: Trasa na wariantach (strzałka z Trasy do nich wraca), a potem Mapy Apple z całą trasą i postojami.
 @MainActor
 final class CarVariantScreen: CarScreen {
-    private let info: CPInformationTemplate, v: CarPlan.Variant
+    let v: CarPlan.Variant
+    private let info: CPInformationTemplate
     private weak var ui: CarUI?
     var template: CPTemplate { info }
 
     init(_ ui: CarUI, _ title: String, _ v: CarPlan.Variant) {
         self.ui = ui; self.v = v
-        info = CPInformationTemplate(title: title, layout: .twoColumn, items: [], actions: [])
+        info = CPInformationTemplate(title: CarText.join(title, v.trip?.trip.to), layout: .twoColumn, items: [], actions: [])
         info.actions = [CPTextButton(title: ui.text.s("drive"), textStyle: .confirm) { [weak self] _ in self?.drive() }]
+        if let t = v.trip?.trip, !t.stops.isEmpty {
+            info.actions.append(CPTextButton(title: ui.text.s("stops"), textStyle: .normal) { [weak ui] _ in if let ui { ui.push(CarStopsScreen(ui, t)) } })
+        }
         show([:])
     }
     func tripChanged() { }
@@ -165,9 +199,9 @@ final class CarVariantScreen: CarScreen {
         info.items = ui.text.variantRows(v, CarTripStore.price, live: live).map { CPInformationItem($0) }
     }
 
-    func drive() {
+    func drive(maps: Bool = true) {
         guard let ui, let t = v.trip else { return }
         CarTripStore.startOwn(t)
-        ui.openTrip { [weak ui] in ui?.drive(t.trip.route) }
+        ui.back { [weak ui] in if let ui { ui.push(CarTripScreen(ui)) { [weak ui] in if maps { ui?.drive(t.trip.route) } } } } // pod spodem zawsze są warianty
     }
 }

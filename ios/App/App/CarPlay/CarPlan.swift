@@ -116,7 +116,8 @@ struct CarPlan {
         r.charge = CarJson.num(v, "chargeMinutes") ?? 0; r.arrivalSoc = CarJson.num(v, "arrivalSoc") ?? 0; r.arrival = ms(CarJson.str(v, "arriveAt"))
         let road = thin((v["geometry"] as? [[NSNumber]] ?? []).filter { $0.count > 1 }.map { [$0[0].doubleValue, $0[1].doubleValue] })
         guard r.ok, road.count > 1 else { r.ok = false; return r }
-        var t = CarTrip(), along: [Double] = [], sum = 0.0, known = true
+        let driving = CarJson.num(v, "driveMinutes") ?? 0
+        var t = CarTrip(), along: [Double] = [], drive: [Double] = [], charged = 0.0, sum = 0.0, known = true
         for s in v["stops"] as? [[String: Any]] ?? [] {
             guard let name = CarJson.str(s, "name"), let lat = CarJson.num(s, "lat"), let lon = CarJson.num(s, "lon") else { continue }
             let cc = CarJson.str(s, "country"), has = s["priceKnown"] is NSNumber ? CarJson.flag(s, "priceKnown") : true
@@ -125,17 +126,20 @@ struct CarPlan {
             if let cost { sum += cost } else { known = false }
             var p = CarTrip.Stop()
             p.id = CarJson.int(s, "stationId") ?? 0; p.name = name; p.lat = lat; p.lon = lon
-            p.km = CarJson.num(s, "alongKm"); p.min = max(0, (ms(CarJson.str(s, "arriveAt")) - r.arrival) / 60_000 + r.total)
+            p.km = CarJson.num(s, "alongKm")
+            let min = Swift.max(0, (ms(CarJson.str(s, "arriveAt")) - r.arrival) / 60_000 + r.total) // od wyjazdu, razem z wcześniejszym ładowaniem
+            p.min = min
             p.socIn = CarJson.num(s, "arriveSoc"); p.socOut = CarJson.num(s, "departSoc"); p.chargeMin = CarJson.num(s, "chargeMinutes")
             p.cost = cost.map { x.money0($0, price.sym) }; p.price = kwh.map { x.perKwh($0, price.sym) }
             if let all = CarJson.int(s, "totalPoints"), all > 0 { p.free = CarJson.int(s, "availablePoints") ?? 0; p.all = all }
-            t.stops.append(p); along.append(p.km ?? 0)
+            t.stops.append(p); along.append(p.km ?? 0); drive.append(Swift.min(driving, Swift.max(0, min - charged)))
+            charged += p.chargeMin ?? 0
         }
         r.cost = known ? sum : nil
         t.at = now; t.active = true; t.own = true; t.to = to.name; t.toLat = to.lat; t.toLon = to.lon
         t.left = r.km; t.arrival = r.arrival; t.arrivalSoc = r.arrivalSoc
         if known && !t.stops.isEmpty { t.total = x.money0(sum, price.sym) }
-        r.trip = CarOwnTrip(trip: t, road: road, along: along, km: r.km, perKm: r.km > 0 ? (CarJson.num(v, "driveMinutes") ?? 0) / r.km : 0)
+        r.trip = CarOwnTrip(trip: t, road: road, along: along, drive: drive, km: r.km, driving: driving)
         return r
     }
 
@@ -162,8 +166,9 @@ struct CarOwnTrip: Codable {
     var trip: CarTrip
     let road: [[Double]]     // cała droga: [szerokość, długość]
     let along: [Double]      // km drogi, na których są kolejne postoje
+    let drive: [Double]      // minuty samej jazdy od startu do kolejnych postojów, z planera
     let km: Double           // długość z planera
-    let perKm: Double        // minut jazdy na kilometr
+    let driving: Double      // minuty samej jazdy do mety
     var pos = 0.0            // przejechane km
 
     /// Dalej od drogi niż tyle km = auto jedzie inaczej: liczby zostają, a po 3 min ekran sam pisze, sprzed ilu minut są.
@@ -172,8 +177,8 @@ struct CarOwnTrip: Codable {
     private static let passedKm = 1.0
     private static let thereKm = 0.3
 
-    init(trip: CarTrip, road: [[Double]], along: [Double], km: Double, perKm: Double) {
-        self.trip = trip; self.road = road; self.along = along; self.km = km; self.perKm = perKm
+    init(trip: CarTrip, road: [[Double]], along: [Double], drive: [Double], km: Double, driving: Double) {
+        self.trip = trip; self.road = road; self.along = along; self.drive = drive; self.km = km; self.driving = driving
     }
 
     /// true = coś się zmieniło i trzeba pokazać.
@@ -194,19 +199,31 @@ struct CarOwnTrip: Codable {
         }
         if off > CarOwnTrip.offKm && !trip.stops.contains(where: \.here) { return false }
         pos = at * scale
+        let now0 = minutes(pos)
         var wait = 0.0
         for i in trip.stops.indices {
             let left = max(0, along[i] - pos)
             if !trip.stops[i].here && pos > along[i] + CarOwnTrip.passedKm { trip.stops[i].done = true }
             if trip.stops[i].done { continue }
-            trip.stops[i].km = left; trip.stops[i].min = left * perKm + wait
+            trip.stops[i].km = left; trip.stops[i].min = max(0, minutes(along[i]) - now0) + wait
             wait += trip.stops[i].chargeMin ?? 0
         }
         let left = max(0, km - pos)
         trip.left = left; trip.lat = lat; trip.lon = lon; trip.at = now
-        trip.arrival = now + (left * perKm + wait) * 60_000
+        trip.arrival = now + (max(0, driving - now0) + wait) * 60_000
         if let la = trip.toLat, let lo = trip.toLon, CarOwnTrip.flatKm(me, [la, lo]) < CarOwnTrip.thereKm { trip.active = false } // meta
         return true
+    }
+
+    /// Minuty samej jazdy od startu do danego kilometra, według czasów z planera na każdym odcinku: miasto jedzie się wolniej
+    /// niż autostradę, więc średnia z całej trasy myliła (test Android Auto w aucie 27.12: 27 zamiast ok. 45 min do postoju).
+    func minutes(_ at: Double) -> Double {
+        var k0 = 0.0, m0 = 0.0
+        for (k, m) in zip(along + [km], drive + [driving]) {
+            if at <= k { return k <= k0 ? m : m0 + (m - m0) * max(0, at - k0) / (k - k0) }
+            k0 = k; m0 = m
+        }
+        return driving
     }
 
     /// Odległość w km na małych odcinkach (płaska Ziemia wystarcza i liczy się szybciej).
@@ -227,10 +244,9 @@ extension CarText {
     /// Wiersz wariantu; variant = numer wariantu, który można otworzyć.
     struct PlanRow: Equatable { let title: String, detail: String, variant: Int? }
 
-    func batteryLine(_ b: CarPlan.Battery?) -> String {
-        guard let b else { return "…" }
-        return b.live ? CarText.pct(b.soc) + " " + s("fromCar") : CarText.join(CarText.pct(b.soc), s("planCheck"))
-    }
+    /// „62 % (z auta)”, „62 %” albo „…”, gdy jeszcze nie wiadomo.
+    func battery(_ b: CarPlan.Battery?) -> String { b.map { CarText.pct($0.soc) + ($0.live ? " " + s("fromCar") : "") } ?? "…" }
+    func batteryLine(_ b: CarPlan.Battery?) -> String { CarText.join(battery(b), b == nil ? nil : s("planCheck")) }
 
     /// Zawsze trzy te same wiersze: liczenie, wynik albo powód, dla którego wyniku nie ma.
     func planRows(_ plan: CarPlan?, busy: Bool, error: String?, _ price: CarPrice) -> [PlanRow] {

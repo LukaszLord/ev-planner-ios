@@ -55,12 +55,16 @@ if grep -q pokaz "$OUT/serwer.log"; then
   co menu; foto 02-menu
   co "wiersz%201"; foto 03-cel
   co "wiersz%200" 6; foto 04-warianty          # iOS 26: bez wiersza „Szukaj miejsca”
+  co "wiersz%200"; foto 05-bateria; co wstecz
   co "wiersz%201"; foto 05-wariant
-  co jedz 8; foto 06-mapy-apple
-  co trasa; foto 07-trasa
+  co postoje-wariantu; foto 06-postoje-wariantu; co wstecz
+  co jedz 6; foto 07-trasa
   co postoje; foto 08-postoje
-  co w-dol; co karta; foto 09-karta
-  co w-dol; co menu; co "wiersz%204"; foto 10-filtry
+  co w-dol; foto 09-w-poblizu-w-jezdzie
+  co karta; foto 10-karta
+  co w-dol; co menu; co "wiersz%202" 6; foto 11-najtansze
+  co w-dol; co menu; co "wiersz%204"; foto 12-filtry
+  co mapy 10; foto 13-mapy-apple; ekran 14-caly-ekran
 fi
 tail -40 "$OUT/serwer.log"; kill $SERWER
 

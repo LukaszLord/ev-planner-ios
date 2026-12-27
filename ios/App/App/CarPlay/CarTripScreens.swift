@@ -19,7 +19,7 @@ final class CarTripScreen: CarScreen {
 
     func refresh() {
         tripChanged()
-        ui?.refreshStops { [weak self] in self?.show() }
+        ui?.refreshStops(CarTripStore.running) { [weak self] in self?.show() }
     }
     /// Po końcu jazdy zostaje „W pobliżu”.
     func tripChanged() { if CarTripStore.running == nil { ui?.home() } else { show() } }
@@ -42,17 +42,19 @@ final class CarTripScreen: CarScreen {
     }
 }
 
-/// Postoje przed autem na mapie Apple: numer i wolne miejsca na pinezce. Linii trasy i mety Apple tu nie dopuszcza.
+/// Postoje trwającej jazdy (te przed autem) albo dopiero wybieranego wariantu (variant), na mapie Apple: numer i wolne miejsca na pinezce. Linii trasy i mety Apple tu nie dopuszcza.
 @MainActor
 final class CarStopsScreen: NSObject, CarScreen, CPPointOfInterestTemplateDelegate {
     private let poi: CPPointOfInterestTemplate
     private weak var ui: CarUI?
     private var drawn = "", plan: [Int] = []
+    private let variant: CarTrip?
+    private var trip: CarTrip? { variant ?? CarTripStore.running }
     private var quiet = Date.distantPast // kierowca ma otwartą kartę postoju: nie przerysowujemy
     var template: CPTemplate { poi }
 
-    init(_ ui: CarUI) {
-        self.ui = ui
+    init(_ ui: CarUI, _ variant: CarTrip? = nil) {
+        self.ui = ui; self.variant = variant
         poi = CPPointOfInterestTemplate(title: ui.text.s("stops"), pointsOfInterest: [], selectedIndex: NSNotFound)
         super.init()
         poi.pointOfInterestDelegate = self
@@ -61,16 +63,16 @@ final class CarStopsScreen: NSObject, CarScreen, CPPointOfInterestTemplateDelega
 
     func refresh() {
         if Date() >= quiet { show() }
-        ui?.refreshStops { [weak self] in if let self, Date() >= self.quiet { self.show() } }
+        ui?.refreshStops(trip) { [weak self] in if let self, Date() >= self.quiet { self.show() } }
     }
     /// Kilometry zmieniają się co chwilę i czekają na pełną minutę; nowy plan albo miniony postój widać od razu.
-    func tripChanged() { if let t = CarTripStore.running, t.ahead.map(\.id) != plan { show() } }
+    func tripChanged() { if let t = trip, t.ahead.map(\.id) != plan { show() } }
 
     func pointOfInterestTemplate(_ t: CPPointOfInterestTemplate, didChangeMapRegion region: MKCoordinateRegion) { }
     func pointOfInterestTemplate(_ t: CPPointOfInterestTemplate, didSelectPointOfInterest p: CPPointOfInterest) { quiet = Date().addingTimeInterval(60) }
 
     private func show() {
-        guard let ui, let t = CarTripStore.running else { return } // koniec jazdy zamyka wszystko CarTripScreen (leży pod spodem)
+        guard let ui, let t = trip else { return } // koniec jazdy zamyka wszystko CarTripScreen (leży pod spodem)
         plan = t.ahead.map(\.id)
         poi.title = t.ahead.isEmpty ? ui.text.s("noMore") : ui.text.stopsTitle(t)
         let rows = t.ahead.prefix(CarList.maxPins).enumerated().map { i, p in (p, ui.live[p.id], ui.text.stopLines(p, ui.live[p.id]), ui.text.stopPin(i, ui.live[p.id])) }
