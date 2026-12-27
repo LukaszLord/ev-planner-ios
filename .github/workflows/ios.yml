@@ -26,9 +26,10 @@ jobs:
   # Ekran auta (CarPlay): testy treści, budowa na symulator z uprawnieniem CarPlay i zdjęcia. Nie tworzy pliku IPA.
   symulator:
     if: ${{ inputs.symulator }}
-    # Mac z procesorem Intel: 27.12 trzy próby na maszynach arm64 (macos-26, xcode-27) padły, bo GitHub nie miał wolnej.
+    # 27.12 wieczorem GitHub nie przydzielił żadnego Maca (macos-26, macos-26-intel, xcode-27): „not acquired by Runner”.
+    # Wtedy przebieg i tak robi się czerwony i wysyła maila, więc nie ponawiać go raz za razem.
     # „Szukaj miejsca” (CarPlay dopiero od iOS 27) na symulatorze iOS 26 się nie pokaże
-    runs-on: macos-26-intel
+    runs-on: macos-26
     # to próba w trakcie pisania: jej kłopot widać w dzienniku, a przebieg nie robi się czerwony i nie wysyła maila
     continue-on-error: true
     timeout-minutes: 45

@@ -38,7 +38,7 @@ enum CarDemo {
         case "mapy": if let t = CarTripStore.running { ui.drive(t.route) }
         default:
             guard let n = c.split(separator: " ").last.flatMap({ Int($0) }), let l = ui.demoTop?.template as? CPListTemplate else { return }
-            let items = l.sections.flatMap(\.items)
+            let items = l.sections.flatMap(\.items).compactMap { $0 as? CPListItem }
             if n < items.count { items[n].handler?(items[n]) { } }
         }
     }
