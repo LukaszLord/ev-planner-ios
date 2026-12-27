@@ -1,4 +1,4 @@
-// EV Planner – CarPlay: ładowarka z /api/stations (te same pola i zasady co w Android Auto: WidgetData.parse, CarPrice, Txt.occupancy).
+// EV Planner – CarPlay: ładowarka z /api/stations (te same pola i zasady co w Android Auto 1.1.1: WidgetData.parse, CarPrice).
 // Plik używa tylko Foundation (testy: ci/testy-carplay/main.swift).
 
 import Foundation
@@ -17,6 +17,24 @@ struct CarStation {
     var offDays: Int?        // cała stacja wyłączona od N dni
     var oldHours: Int?       // wolne tylko ze stanem bez zmian od N godzin
     var missing = false      // zniknęła z rejestru i nikt nie potwierdził, że działa
+    // karta ładowarki
+    var favorite = false     // jest w Moich stacjach
+    var hours: Hours?        // nil = rejestr nie podaje godzin
+    var plugs: [Plug] = []
+
+    /// Wolne miejsca jednego typu złącza.
+    struct Plug { var name = "", dc = false, free = 0, known = 0 }
+
+    /// Godziny otwarcia: time i day (1 = poniedziałek) = kiedy najbliższa zmiana.
+    struct Hours {
+        var always = false, open = false
+        var time: String?, day: Int?
+        var changesAt: Date?
+        /// Stan z serwera jest prawdą tylko do najbliższej zmiany.
+        func stale(_ now: Date = Date()) -> Bool { changesAt.map { $0 <= now } ?? false }
+    }
+    /// Na pewno zamknięta w tej chwili.
+    var shut: Bool { hours.map { !$0.always && !$0.open && !$0.stale() } ?? false }
 
     static func parse(_ o: [String: Any]) -> CarStation {
         var s = CarStation()
@@ -39,6 +57,16 @@ struct CarStation {
             s.sessionNet = CarJson.num(x, "cost"); s.sessionGross = CarJson.num(x, "costGross")
             s.sessionMinutes = CarJson.int(x, "minutes") ?? 0
         }
+        s.favorite = CarJson.flag(o, "favorite")
+        if let h = o["hours"] as? [String: Any] {
+            s.hours = Hours(always: CarJson.flag(h, "always"), open: CarJson.flag(h, "open"), time: CarJson.str(h, "time"),
+                            day: CarJson.int(h, "day"), changesAt: date(CarJson.str(h, "changesAt")))
+        }
+        for x in o["plugs"] as? [[String: Any]] ?? [] {
+            let cur = CarJson.str(x, "current") ?? ""
+            s.plugs.append(Plug(name: ["Ccs2": "CCS", "Type2": "Type 2", "Chademo": "CHAdeMO", "Schuko": "Schuko"][CarJson.str(x, "type") ?? ""] ?? cur.uppercased(),
+                                dc: cur.lowercased() == "dc", free: CarJson.int(x, "free") ?? 0, known: CarJson.int(x, "known") ?? 0))
+        }
         return s
     }
 
@@ -46,23 +74,32 @@ struct CarStation {
         ((try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]])?.map(parse)
     }
 
-    /// Stan do koloru pinezki, jak na mapie: zielony = wolne, żółty = zajęte, czerwony = nie działa, szary = nie wiadomo.
+    /// Data z serwera (ISO 8601 z przesunięciem, ułamki sekund różnej długości); nil = nie do odczytania.
+    static func date(_ iso: String?) -> Date? {
+        guard let x = iso?.replacingOccurrences(of: "\\.[0-9]+", with: "", options: .regularExpression) else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXXXX"
+        return f.date(from: x)
+    }
+
+    /// Stan do koloru: zielony = wolne, żółty = zajęte, czerwony = nie działa, szary = nie wiadomo, stary stan albo zamknięta.
     enum State { case free, busy, broken, unknown }
     var state: State {
-        if missing || offDays != nil || known <= 0 { return .unknown }
+        if missing || offDays != nil || known <= 0 || oldHours != nil || shut { return .unknown }
         if broken >= known { return .broken }
         return free > 0 ? .free : .busy
     }
 
-    /// Bez stacji wyłączonych i zniknionych z rejestru: w aucie liczy się to, gdzie da się podjechać.
-    static func usable(_ list: [CarStation], max: Int) -> [CarStation] {
-        Array(list.filter { $0.offDays == nil && !$0.missing && !$0.name.isEmpty }.prefix(max))
+    /// Bez stacji wyłączonych i zniknionych z rejestru; onlyFree = wolne na pewno: bez starego stanu i bez zamkniętych.
+    static func usable(_ list: [CarStation], max: Int, onlyFree: Bool = false) -> [CarStation] {
+        Array(list.filter { $0.offDays == nil && !$0.missing && !$0.name.isEmpty
+            && (!onlyFree || ($0.free > 0 && $0.oldHours == nil && !$0.shut)) }.prefix(max))
     }
 
     /// Stacja z listy z podmienioną samą zajętością (nazwa, kolejność i cena zostają).
     func withOccupancy(of x: CarStation) -> CarStation {
         var s = self
-        s.free = x.free; s.known = x.known; s.broken = x.broken; s.offDays = x.offDays; s.oldHours = x.oldHours; s.missing = x.missing
+        s.free = x.free; s.known = x.known; s.broken = x.broken; s.offDays = x.offDays; s.oldHours = x.oldHours; s.missing = x.missing; s.hours = x.hours
         return s
     }
 }

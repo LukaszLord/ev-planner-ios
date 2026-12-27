@@ -1,7 +1,7 @@
 // EV Planner – CarPlay: teksty ekranu auta w 6 językach aplikacji.
-// Przeniesione z Android Auto (android/…/res/values*/strings_auto.xml), żeby oba auta mówiły tak samo; zmiany robić w obu miejscach.
-// Różnice: „Brak zgody na lokalizację” bez polecenia „potwierdź na telefonie” (Apple zabrania kazać sięgać po telefon)
-// oraz tekst tylko dla CarPlay: searching.
+// Przeniesione z Android Auto 1.1.1 (android/…/res/values*/strings_auto.xml), żeby oba auta mówiły tak samo; zmiany robić w obu miejscach.
+// Różnice: noPermission, mineFull i login tylko stwierdzają fakt (Apple zabrania kazać sięgać po telefon),
+// a searching i details są tylko dla CarPlay.
 // %1$@ = napis, %1$ld = liczba (wstawia je CarText.s).
 
 enum CarStrings {
@@ -23,7 +23,6 @@ enum CarStrings {
         "session": ["pl": "Ładowanie 10 → 80 %", "en": "Charging 10 → 80 %", "uk": "Заряджання 10 → 80 %", "de": "Laden 10 → 80 %", "fr": "Recharge 10 → 80 %", "nl": "Laden 10 → 80 %"],
         "power": ["pl": "Moc", "en": "Power", "uk": "Потужність", "de": "Leistung", "fr": "Puissance", "nl": "Vermogen"],
         "dest": ["pl": "Meta", "en": "Destination", "uk": "Фініш", "de": "Ziel", "fr": "Destination", "nl": "Bestemming"],
-        "destLabel": ["pl": "M", "en": "D", "uk": "Ф", "de": "Z", "fr": "D", "nl": "B"],
         "in": ["pl": "za %1$@", "en": "in %1$@", "uk": "через %1$@", "de": "in %1$@", "fr": "dans %1$@", "nl": "over %1$@"],
         "here": ["pl": "jesteś na miejscu", "en": "you are here", "uk": "ви на місці", "de": "du bist da", "fr": "vous êtes arrivé", "nl": "je bent er"],
         "socNow": ["pl": "teraz %1$@", "en": "now %1$@", "uk": "зараз %1$@", "de": "jetzt %1$@", "fr": "actuellement %1$@", "nl": "nu %1$@"],
@@ -31,7 +30,6 @@ enum CarStrings {
         "toPct": ["pl": "do %1$@", "en": "to %1$@", "uk": "до %1$@", "de": "bis %1$@", "fr": "jusqu’à %1$@", "nl": "tot %1$@"],
         "noMore": ["pl": "Bez ładowania do mety", "en": "No more charging before destination", "uk": "Без заряджання до фінішу", "de": "Kein Laden mehr bis zum Ziel", "fr": "Plus de recharge avant l’arrivée", "nl": "Niet meer laden tot de bestemming"],
         "arrival": ["pl": "przyjazd %1$@", "en": "arrival %1$@", "uk": "прибуття %1$@", "de": "Ankunft %1$@", "fr": "arrivée %1$@", "nl": "aankomst %1$@"],
-        "socLeft": ["pl": "na miejscu zostanie %1$@", "en": "%1$@ left on arrival", "uk": "на місці залишиться %1$@", "de": "%1$@ bei Ankunft", "fr": "%1$@ à l’arrivée", "nl": "%1$@ over bij aankomst"],
         "stale": ["pl": "dane sprzed %1$@", "en": "data from %1$@ ago", "uk": "дані %1$@ тому", "de": "Daten von vor %1$@", "fr": "données d’il y a %1$@", "nl": "gegevens van %1$@ geleden"],
         "free": ["pl": "wolne %1$ld z %2$ld", "en": "%1$ld of %2$ld free", "uk": "вільно %1$ld з %2$ld", "de": "%1$ld von %2$ld frei", "fr": "%1$ld sur %2$ld libres", "nl": "%1$ld van %2$ld vrij"],
         "allBusy": ["pl": "wszystkie zajęte", "en": "all busy", "uk": "усі зайняті", "de": "alle belegt", "fr": "toutes occupées", "nl": "alle bezet"],
@@ -49,6 +47,42 @@ enum CarStrings {
         "noNav": ["pl": "Nie udało się otworzyć nawigacji", "en": "Could not open navigation", "uk": "Не вдалося відкрити навігацію", "de": "Navigation konnte nicht geöffnet werden", "fr": "Impossible d’ouvrir la navigation", "nl": "Navigatie openen is niet gelukt"],
         "min": ["pl": "%1$ld min", "en": "%1$ld min", "uk": "%1$ld хв", "de": "%1$ld min", "fr": "%1$ld min", "nl": "%1$ld min"],
         "hmin": ["pl": "%1$ld h %2$02ld min", "en": "%1$ld h %2$02ld min", "uk": "%1$ld год %2$02ld хв", "de": "%1$ld h %2$02ld min", "fr": "%1$ld h %2$02ld min", "nl": "%1$ld u %2$02ld min"],
+        "menu": ["pl": "Menu", "en": "Menu", "uk": "Меню", "de": "Menü", "fr": "Menu", "nl": "Menu"],
+        "filters": ["pl": "Filtry", "en": "Filters", "uk": "Фільтри", "de": "Filter", "fr": "Filtres", "nl": "Filters"],
+        "filtersSub": ["pl": "promień, moc, tylko wolne, kolejność", "en": "radius, power, only free, order", "uk": "радіус, потужність, лише вільні, порядок", "de": "Umkreis, Leistung, nur freie, Reihenfolge", "fr": "rayon, puissance, libres, ordre", "nl": "straal, vermogen, alleen vrij, volgorde"],
+        "strongest": ["pl": "Najmocniejsze", "en": "Most powerful", "uk": "Найпотужніші", "de": "Stärkste", "fr": "Plus puissantes", "nl": "Krachtigste"],
+        "fromKw": ["pl": "od %1$ld kW", "en": "from %1$ld kW", "uk": "від %1$ld kW", "de": "ab %1$ld kW", "fr": "dès %1$ld kW", "nl": "vanaf %1$ld kW"],
+        "anyPower": ["pl": "każda szybka (DC)", "en": "any fast (DC)", "uk": "будь-яка швидка (DC)", "de": "jede schnelle (DC)", "fr": "toute rapide (DC)", "nl": "elke snelle (DC)"],
+        "onlyFree": ["pl": "Tylko wolne", "en": "Only free", "uk": "Лише вільні", "de": "Nur freie", "fr": "Libres uniquement", "nl": "Alleen vrije"],
+        "onlyFreeShort": ["pl": "wolne", "en": "free", "uk": "вільні", "de": "freie", "fr": "libres", "nl": "vrij"],
+        "onlyFreeSub": ["pl": "bez zajętych i bez starego stanu", "en": "no occupied, no outdated status", "uk": "без зайнятих і без старого стану", "de": "ohne belegte und ohne alten Status", "fr": "sans occupées ni état ancien", "nl": "geen bezette, geen oude status"],
+        "radius": ["pl": "Promień", "en": "Radius", "uk": "Радіус", "de": "Umkreis", "fr": "Rayon", "nl": "Straal"],
+        "order": ["pl": "Kolejność", "en": "Order", "uk": "Порядок", "de": "Reihenfolge", "fr": "Ordre", "nl": "Volgorde"],
+        "orderNear": ["pl": "najbliższe", "en": "nearest", "uk": "найближчі", "de": "nächste", "fr": "plus proches", "nl": "dichtstbijzijnde"],
+        "orderPrice": ["pl": "najtańsze", "en": "cheapest", "uk": "найдешевші", "de": "günstigste", "fr": "moins chères", "nl": "goedkoopste"],
+        "orderPower": ["pl": "najmocniejsze", "en": "most powerful", "uk": "найпотужніші", "de": "stärkste", "fr": "plus puissantes", "nl": "krachtigste"],
+        "cheapestSub": ["pl": "w wybranym promieniu", "en": "within the chosen radius", "uk": "у вибраному радіусі", "de": "im gewählten Umkreis", "fr": "dans le rayon choisi", "nl": "binnen de gekozen straal"],
+        "mine": ["pl": "Moje stacje", "en": "My stations", "uk": "Мої станції", "de": "Meine Stationen", "fr": "Mes stations", "nl": "Mijn stations"],
+        "mineSub": ["pl": "zapisane gwiazdką", "en": "saved with the star", "uk": "збережені зірочкою", "de": "mit Stern gespeichert", "fr": "enregistrées avec l’étoile", "nl": "bewaard met de ster"],
+        "mineEmpty": ["pl": "Nie masz jeszcze zapisanych stacji. Zapiszesz je przyciskiem na karcie ładowarki.", "en": "You have no saved stations yet. Save them with the button on the charger card.", "uk": "У вас ще немає збережених станцій. Зберегти можна кнопкою на картці станції.", "de": "Noch keine gespeicherten Stationen. Speichern Sie sie auf der Karte der Ladestation.", "fr": "Aucune station enregistrée. Enregistrez-les avec le bouton sur la fiche de la borne.", "nl": "Je hebt nog geen bewaarde stations. Bewaar ze met de knop op de kaart van de lader."],
+        "mineFull": ["pl": "Lista Moich stacji jest pełna", "en": "Your station list is full", "uk": "Список станцій заповнений", "de": "Die Liste Ihrer Stationen ist voll", "fr": "Votre liste de stations est pleine", "nl": "Je lijst met stations is vol"],
+        "login": ["pl": "Nie jesteś zalogowany", "en": "You are not signed in", "uk": "Ви не ввійшли в акаунт", "de": "Du bist nicht angemeldet", "fr": "Vous n’êtes pas connecté", "nl": "Je bent niet ingelogd"],
+        "save": ["pl": "Zapisz", "en": "Save", "uk": "Зберегти", "de": "Speichern", "fr": "Enregistrer", "nl": "Bewaren"],
+        "remove": ["pl": "Usuń", "en": "Remove", "uk": "Видалити", "de": "Entfernen", "fr": "Retirer", "nl": "Verwijderen"],
+        "search": ["pl": "Szukaj miejsca", "en": "Find a place", "uk": "Знайти місце", "de": "Ort suchen", "fr": "Chercher un lieu", "nl": "Plaats zoeken"],
+        "searchSub": ["pl": "ładowarki w innym mieście", "en": "chargers in another town", "uk": "зарядки в іншому місті", "de": "Ladestationen in einer anderen Stadt", "fr": "bornes dans une autre ville", "nl": "laders in een andere plaats"],
+        "searchNone": ["pl": "Nie znam takiego miejsca", "en": "No such place found", "uk": "Такого місця не знайдено", "de": "Ort nicht gefunden", "fr": "Lieu introuvable", "nl": "Plaats niet gevonden"],
+        "tripSub": ["pl": "jazda ze śledzeniem z telefonu", "en": "live trip from the phone", "uk": "поїздка з телефону", "de": "laufende Fahrt vom Handy", "fr": "trajet suivi depuis le téléphone", "nl": "lopende rit vanaf de telefoon"],
+        "fromPlace": ["pl": "%1$@ od celu", "en": "%1$@ from there", "uk": "%1$@ від місця", "de": "%1$@ vom Ort", "fr": "à %1$@ du lieu", "nl": "%1$@ van de plaats"],
+        "way": ["pl": "Dojazd", "en": "Getting there", "uk": "Доїзд", "de": "Anfahrt", "fr": "Trajet", "nl": "Route"],
+        "noDetails": ["pl": "Brak danych o tej ładowarce", "en": "No details for this charger", "uk": "Немає даних про цю станцію", "de": "Keine Daten zu dieser Ladestation", "fr": "Aucune donnée sur cette borne", "nl": "Geen gegevens over deze lader"],
+        "noneFilters": ["pl": "Nic nie pasuje do filtrów. Zmień promień, moc albo „Tylko wolne”.", "en": "Nothing matches the filters. Change the radius, power or “Only free”.", "uk": "Немає нічого за цими фільтрами. Змініть радіус, потужність або «Лише вільні».", "de": "Nichts passt zu den Filtern. Umkreis, Leistung oder „Nur freie“ ändern.", "fr": "Rien ne correspond aux filtres. Changez le rayon, la puissance ou « Libres uniquement ».", "nl": "Niets past bij de filters. Wijzig straal, vermogen of ‘Alleen vrije’."],
+        "plugFree": ["pl": "%1$@: %2$ld z %3$ld", "en": "%1$@: %2$ld of %3$ld", "uk": "%1$@: %2$ld з %3$ld", "de": "%1$@: %2$ld von %3$ld", "fr": "%1$@ : %2$ld sur %3$ld", "nl": "%1$@: %2$ld van %3$ld"],
+        "always": ["pl": "całą dobę", "en": "open 24 h", "uk": "цілодобово", "de": "24 h geöffnet", "fr": "ouvert 24 h/24", "nl": "24 uur open"],
+        "openTo": ["pl": "otwarte do %1$@", "en": "open until %1$@", "uk": "відчинено до %1$@", "de": "geöffnet bis %1$@", "fr": "ouvert jusqu’à %1$@", "nl": "open tot %1$@"],
+        "closedTo": ["pl": "zamknięte do %1$@", "en": "closed until %1$@", "uk": "зачинено до %1$@", "de": "geschlossen bis %1$@", "fr": "fermé jusqu’à %1$@", "nl": "gesloten tot %1$@"],
+        "closed": ["pl": "zamknięte", "en": "closed", "uk": "зачинено", "de": "geschlossen", "fr": "fermé", "nl": "gesloten"],
         "searching": ["pl": "Szukam ładowarek…", "en": "Looking for chargers…", "uk": "Шукаю зарядки…", "de": "Suche Ladestationen…", "fr": "Recherche de bornes…", "nl": "Laders zoeken…"],
+        "details": ["pl": "Szczegóły", "en": "Details", "uk": "Деталі", "de": "Details", "fr": "Détails", "nl": "Details"],
     ]
 }

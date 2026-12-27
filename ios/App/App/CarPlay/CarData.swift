@@ -1,4 +1,5 @@
 // EV Planner – CarPlay: skąd ekran auta bierze ładowarki (serwer EV Plannera) i pozycję auta.
+// Zapytania te same co w Android Auto 1.1.1 (WidgetData.java).
 
 import CoreLocation
 import WebKit
@@ -7,30 +8,65 @@ import WebKit
 enum CarApi {
     static let base = "https://ev.firefly-poland.pl"
 
-    /// Szybkie ładowarki wokół punktu: sort = distance (najbliższe) albo price (najtańsze). nil = brak połączenia albo błąd serwera.
-    static func nearby(_ at: CLLocationCoordinate2D, radiusKm: Double, take: Int, sort: String) async -> [CarStation]? {
-        await get(String(format: "/api/stations?lat=%.5f&lon=%.5f&radiusKm=%.1f&current=dc&sort=%@&take=%d", at.latitude, at.longitude, radiusKm, sort, take))
+    /// Odpowiedź z listą stacji; code = kod HTTP, 0 = brak sieci albo zła odpowiedź.
+    struct Reply { var code = 0, stations: [CarStation] = [] }
+
+    /// Szybkie ładowarki wokół punktu, z filtrami z auta.
+    static func nearby(_ at: CLLocationCoordinate2D, radiusKm: Int, sort: String, _ f: CarFilters) async -> Reply {
+        await stations(String(format: "/api/stations?lat=%.5f&lon=%.5f&radiusKm=%d&current=dc&sort=%@&take=%d", at.latitude, at.longitude, radiusKm, sort, CarList.take)
+            + (f.power > 0 ? "&minKw=\(f.power)" : "") + (f.onlyFree ? "&availableOnly=true" : ""))
     }
 
-    /// Konkretne stacje po numerach (świeża zajętość).
+    /// Konkretne stacje po numerach (świeża zajętość). nil = nie udało się zapytać.
     static func byIds(_ ids: [Int]) async -> [CarStation]? {
         let l = ids.filter { $0 > 0 }.map(String.init)
-        return l.isEmpty ? [] : await get("/api/stations?ids=" + l.joined(separator: ","))
+        if l.isEmpty { return [] }
+        let r = await stations("/api/stations?ids=" + l.joined(separator: ","))
+        return r.code == 200 ? r.stations : nil
     }
 
-    /// Zapytanie z ciasteczkiem logowania z aplikacji (ceny jak na mapie zalogowanego kierowcy).
-    private static func get(_ path: String) async -> [CarStation]? {
-        guard let url = URL(string: base + path) else { return nil }
+    /// Moje stacje; punkt służy do odległości.
+    static func favorites(_ at: CLLocationCoordinate2D?) async -> Reply {
+        await stations("/api/me/favorites" + (at.map { String(format: "?lat=%.5f&lon=%.5f", $0.latitude, $0.longitude) } ?? ""))
+    }
+
+    /// Gwiazdka z auta, ta sama co w telefonie. Wynik = kod HTTP (401 = niezalogowany, 4xx = np. limit konta), 0 = brak sieci.
+    static func favorite(_ id: Int, _ on: Bool) async -> Int { await send("/api/me/favorites/\(id)", method: on ? "PUT" : "DELETE").0 }
+
+    /// Miasta i adresy do „Szukaj miejsca”; nil = nie udało się zapytać.
+    static func places(_ text: String, _ at: CLLocationCoordinate2D?) async -> [CarSpot]? {
+        var c = URLComponents()
+        c.queryItems = [URLQueryItem(name: "q", value: text)]
+        if let at { c.queryItems! += [URLQueryItem(name: "lat", value: String(format: "%.3f", at.latitude)), URLQueryItem(name: "lon", value: String(format: "%.3f", at.longitude))] }
+        // „+” w adresie znaczy spację, a URLComponents go nie zamienia
+        let q = (c.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+        let (code, d) = await send("/api/geocode?" + q)
+        return code == 200 ? d.flatMap(CarSpot.parseList) : nil
+    }
+
+    /// Język wybrany w aplikacji (ciasteczko evp_lang, które ustawia strona); nil = brak albo nieznany.
+    static func lang() async -> String? {
+        await cookies(for: URL(string: base)!).first { $0.name == "evp_lang" }.map(\.value).flatMap { CarStrings.languages.contains($0) ? $0 : nil }
+    }
+
+    private static func stations(_ path: String) async -> Reply {
+        let (code, d) = await send(path)
+        guard code == 200 else { return Reply(code: code) }
+        guard let l = d.flatMap(CarStation.parseList) else { return Reply() }
+        return Reply(code: 200, stations: l)
+    }
+
+    /// Zapytanie z ciasteczkiem logowania z aplikacji (ceny i Moje stacje jak u zalogowanego kierowcy).
+    private static func send(_ path: String, method: String = "GET") async -> (Int, Data?) {
+        guard let url = URL(string: base + path) else { return (0, nil) }
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        r.httpMethod = method
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         r.setValue("EvPlannerIOSCar/1", forHTTPHeaderField: "User-Agent")
-        let cookies = await cookies(for: url)
-        if !cookies.isEmpty {
-            r.httpShouldHandleCookies = false
-            for (k, v) in HTTPCookie.requestHeaderFields(with: cookies) { r.setValue(v, forHTTPHeaderField: k) }
-        }
-        guard let (d, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return CarStation.parseList(d)
+        r.httpShouldHandleCookies = false
+        for (k, v) in HTTPCookie.requestHeaderFields(with: await cookies(for: url)) { r.setValue(v, forHTTPHeaderField: k) }
+        guard let (d, resp) = try? await URLSession.shared.data(for: r), let h = resp as? HTTPURLResponse else { return (0, nil) }
+        return (h.statusCode, d)
     }
 
     /// Ciasteczka strony trzyma WebView; bierzemy tylko te, które przeglądarka wysłałaby na nasz adres.
@@ -45,39 +81,64 @@ enum CarApi {
     }
 }
 
-/// Pozycja auta: świeża z telefonu, a gdy GPS milczy – auto z trwającej jazdy albo ostatnia znana.
+/// Pozycja auta na bieżąco, dopóki EV Planner jest na ekranie auta (poza nim GPS odpoczywa).
 @MainActor
 final class CarPlace: NSObject, CLLocationManagerDelegate {
     private let gps = CLLocationManager()
+    private var last: CLLocation?
     private var waiting: CheckedContinuation<CLLocation?, Never>?
+    /// Auto się ruszyło (co najmniej 100 m).
+    var moved: (() -> Void)?
 
     /// Bez zgody ekran mówi „Brak zgody na lokalizację”. W aucie nie pytamy o zgodę: okienko pojawiłoby się na telefonie.
     var allowed: Bool { [.authorizedAlways, .authorizedWhenInUse].contains(gps.authorizationStatus) }
 
-    func find(_ trip: CarTrip?) async -> CLLocationCoordinate2D? {
-        let last = allowed ? gps.location : nil
-        if let l = last, -l.timestamp.timeIntervalSinceNow < 30 { return l.coordinate }
-        if allowed, let l = await ask() { return l.coordinate }
-        if let la = trip?.lat, let lo = trip?.lon, last == nil || (trip?.at ?? 0) / 1000 > (last?.timestamp.timeIntervalSince1970 ?? 0) {
-            return .init(latitude: la, longitude: lo)
-        }
-        return last?.coordinate
+    func start() {
+        gps.delegate = self
+        gps.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        gps.distanceFilter = 100
+        if allowed { gps.startUpdatingLocation() }
+    }
+    func stop() { gps.stopUpdatingLocation(); finish(nil) }
+
+    /// Pozycja z ostatniej minuty albo nil. Auto stojące w miejscu nie zgłasza ruchu, więc pytamy też o ostatnią znaną telefonu.
+    var fresh: CLLocation? {
+        guard allowed else { return nil }
+        return [last, gps.location].compactMap { $0 }.max { $0.timestamp < $1.timestamp }.flatMap { -$0.timestamp.timeIntervalSinceNow < 60 ? $0 : nil }
     }
 
-    /// Jedno zapytanie GPS, najwyżej 4 s czekania.
-    private func ask() async -> CLLocation? {
+    /// Świeża pozycja (najwyżej 4 s czekania), a gdy GPS milczy – auto z trwającej jazdy albo ostatnia znana.
+    func find(_ trip: CarTrip?) async -> CLLocationCoordinate2D? {
+        if let l = fresh { return l.coordinate }
+        if allowed, let l = await wait() { return l.coordinate }
+        let old = allowed ? gps.location : nil
+        if let la = trip?.lat, let lo = trip?.lon, old == nil || (trip?.at ?? 0) / 1000 > (old?.timestamp.timeIntervalSince1970 ?? 0) {
+            return .init(latitude: la, longitude: lo)
+        }
+        return old?.coordinate
+    }
+
+    private func wait() async -> CLLocation? {
         guard waiting == nil else { return nil }
-        gps.delegate = self
-        gps.desiredAccuracy = kCLLocationAccuracyHundredMeters
         return await withCheckedContinuation { c in
             waiting = c
-            gps.requestLocation()
+            gps.stopUpdatingLocation(); gps.startUpdatingLocation() // ponowny start od razu podaje bieżącą pozycję
             Task { try? await Task.sleep(nanoseconds: 4_000_000_000); self.finish(nil) }
         }
     }
     private func finish(_ l: CLLocation?) { waiting?.resume(returning: l); waiting = nil }
+    private func got(_ l: CLLocation) {
+        last = l
+        guard -l.timestamp.timeIntervalSinceNow < 60 else { return } // stara pozycja z pamięci telefonu
+        finish(l)
+        moved?()
+    }
 
-    // iOS woła te metody na głównym wątku (menedżer powstał na głównym)
-    nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations l: [CLLocation]) { Task { @MainActor in self.finish(l.last) } }
-    nonisolated func locationManager(_ m: CLLocationManager, didFailWithError e: Error) { Task { @MainActor in self.finish(nil) } }
+    nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations l: [CLLocation]) {
+        if let x = l.last { Task { @MainActor in self.got(x) } }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didFailWithError e: Error) { } // np. tunel: czekamy dalej
+    nonisolated func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        Task { @MainActor in if self.allowed { self.gps.startUpdatingLocation() } }
+    }
 }

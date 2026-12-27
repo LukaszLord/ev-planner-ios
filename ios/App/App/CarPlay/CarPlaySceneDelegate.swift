@@ -1,256 +1,187 @@
-// EV Planner – ekran auta (Apple CarPlay, kategoria „EV charging”), gotowe szablony Apple. Te same ekrany co w Android Auto:
-//   Trasa      – następny postój: km, bateria na miejscu, ładowanie, wolne miejsca, przycisk „Jedź” (tylko w czasie jazdy),
-//   Postoje    – postoje przed autem i meta; stuknięcie otwiera kartę ładowarki (tylko w czasie jazdy),
-//   W pobliżu  – do 12 najbliższych szybkich ładowarek na mapie Apple, cena na pinezce, kolor = zajętość,
-//   Najtańsze  – to samo od najtańszej.
-// W Android Auto przechodzi się między nimi przyciskami, tu są zakładkami u góry (CarPlay ma do tego gotowy szablon).
-// Nawigację prowadzą Mapy Apple, my tylko przekazujemy im cel. iOS pokaże aplikację w aucie dopiero, gdy Apple przyzna
-// uprawnienie com.apple.developer.carplay-charging (App/EVPlannerCarPlay.entitlements).
+// EV Planner – ekran auta (Apple CarPlay, kategoria „EV charging”), gotowe szablony Apple. Układ jak w Android Auto 1.1.1:
+//   W pobliżu (na spodzie) – mapa Apple z cenami na pinezkach i lista; u góry Menu, Filtry, a w czasie jazdy Trasa (CarNearbyScreen),
+//   Menu    – Trasa, Najtańsze, Moje stacje, Szukaj miejsca, Filtry (CarMenuScreens),
+//   Filtry  – promień, moc, tylko wolne, kolejność (CarMenuScreens),
+//   Trasa   – następny postój, bateria, ładowanie, wolne miejsca, meta; „Postoje” otwiera ich mapę (CarTripScreens),
+//   Karta   – cena, koszt 10 → 80 %, wolne miejsca, dojazd; „Jedź” i „Zapisz” (CarStationScreen).
+// Czego Apple nie pozwala w tej kategorii: własna mapa z linią trasy (tylko aplikacje nawigacyjne), meta na mapie
+// (tylko ładowarki) i więcej niż 12 pinezek naraz.
+// iOS pokaże aplikację w aucie dopiero, gdy Apple przyzna uprawnienie com.apple.developer.carplay-charging
+// (App/EVPlannerCarPlay.entitlements).
 
 import CarPlay
 import MapKit
 
 @MainActor
 final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
-    private var ui: CPInterfaceController?
-    private weak var scene: CPTemplateApplicationScene?
-    private var text = CarText(nil)
-    private var tabs: CPTabBarTemplate?
-    private var tripTab: CPInformationTemplate?
-    private var stopsTab: CPListTemplate?
-    private var near: NearbyTab?, cheap: NearbyTab?
+    private var ui: CarUI?
     private var timer: Timer?
-    private var live: [Int: CarStation] = [:] // świeża zajętość postojów (numer stacji → stacja)
-
-    // MARK: - podłączenie i odłączenie auta
 
     func templateApplicationScene(_ s: CPTemplateApplicationScene, didConnect c: CPInterfaceController) {
-        ui = c; scene = s
-        build()
+        ui = CarUI(c, s)
+        ui?.start()
         NotificationCenter.default.addObserver(self, selector: #selector(tripChanged), name: CarTripStore.changed, object: nil)
-        // co minutę: wiek danych i zajętość (częściej nie trzeba, a szablon z mapą nie lubi częstych zmian)
         timer = Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
-        tick()
     }
 
     func templateApplicationScene(_ s: CPTemplateApplicationScene, didDisconnectInterfaceController c: CPInterfaceController) {
         timer?.invalidate(); timer = nil
         NotificationCenter.default.removeObserver(self)
-        ui = nil; tabs = nil; tripTab = nil; stopsTab = nil; near = nil; cheap = nil
+        ui?.place.stop()
+        ui = nil
     }
 
-    // MARK: - zakładki
+    // GPS i zapytania tylko wtedy, gdy EV Planner jest na ekranie auta
+    func sceneDidBecomeActive(_ scene: UIScene) { ui?.visible(true) }
+    func sceneDidEnterBackground(_ scene: UIScene) { ui?.visible(false) }
 
-    /// Nowe zakładki: przy podłączeniu auta i po zmianie języka w aplikacji.
+    @objc private func tripChanged() { ui?.tripChanged() }
+    @objc private func tick() { ui?.tick() }
+}
+
+/// Jeden ekran w aucie: szablon Apple i kod, który go wypełnia.
+@MainActor
+protocol CarScreen: AnyObject {
+    var template: CPTemplate { get }
+    /// Ekran się pokazał, wrócił na wierzch albo minęła minuta.
+    func refresh()
+    /// Strona podała nowe dane jazdy albo ustawienia.
+    func tripChanged()
+}
+
+/// To, co wszystkie ekrany jednego połączenia z autem mają wspólne: przechodzenie, język, pozycja, „Jedź”.
+@MainActor
+final class CarUI: NSObject, CPInterfaceControllerDelegate {
+    /// Głębokość dozwolona przez Apple w kategorii EV charging (razem ze spodem); głębiej = wyjątek i zamknięcie aplikacji.
+    static let maxDepth = 5
+
+    private let controller: CPInterfaceController
+    private weak var scene: CPTemplateApplicationScene?
+    let place = CarPlace()
+    private(set) var text = CarText(CarTripStore.lang)
+    /// Świeża zajętość postojów (numer stacji → stacja), wspólna dla Trasy, Postojów i kart.
+    var live: [Int: CarStation] = [:]
+    private var screens: [CarScreen] = [] // pilnuje, żeby kod ekranu żył tak długo jak jego szablon
+    private var pushing = false, onScreen = true
+
+    init(_ c: CPInterfaceController, _ s: CPTemplateApplicationScene) {
+        controller = c; scene = s
+        super.init()
+        c.delegate = self
+        place.moved = { [weak self] in (self?.screens.first as? CarNearbyScreen)?.moved(); (self?.top as? CarNearbyScreen)?.moved() }
+    }
+
+    func start() {
+        place.start()
+        build()
+        // język z ciasteczka strony, czyli ten, który aplikacja ma teraz w telefonie; wygrywa z zapamiętanym
+        Task { if let l = await CarApi.lang(), l != CarTripStore.lang { CarTripStore.lang = l; tripChanged() } }
+    }
+
+    /// Ekrany od spodu: przy podłączeniu auta i po zmianie języka. W czasie jazdy od razu widać Trasę.
     private func build() {
-        text = CarText(CarTripStore.lang)
-        near = NearbyTab(text.s("nearby"), "mappin.and.ellipse", "distance", text) { [weak self] in self?.go($0, $1) }
-        cheap = NearbyTab(text.s("cheapest"), "tag", "price", text) { [weak self] in self?.go($0, $1) }
-        tripTab = nil; stopsTab = nil
-        let bar = CPTabBarTemplate(templates: arrange())
-        bar.delegate = self
-        tabs = bar
-        ui?.setRootTemplate(bar, animated: false, completion: nil)
-        showTrip()
-    }
-
-    /// „Trasa” i „Postoje” są tylko w czasie jazdy, na początku; bez jazdy zostają same ładowarki.
-    private func arrange() -> [CPTemplate] {
-        if CarTripStore.running == nil { tripTab = nil; stopsTab = nil }
-        else if tripTab == nil {
-            let t = CPInformationTemplate(title: text.s("trip"), layout: .twoColumn, items: [], actions: [])
-            t.tabTitle = text.s("trip"); t.tabImage = UIImage(systemName: "bolt.car")
-            let l = CPListTemplate(title: text.s("stops"), sections: [])
-            l.tabTitle = text.s("stops"); l.tabImage = UIImage(systemName: "list.number")
-            tripTab = t; stopsTab = l
-        }
-        let all: [CPTemplate?] = [tripTab, stopsTab, near?.template, cheap?.template]
-        return Array(all.compactMap { $0 }.prefix(CPTabBarTemplate.maximumTabCount))
-    }
-
-    @objc private func tripChanged() {
-        if CarText(CarTripStore.lang).lang != text.lang { build(); refreshNearby(); return }
-        // jazda się zaczęła albo skończyła → inny zestaw zakładek
-        if (CarTripStore.running != nil) != (tripTab != nil) { tabs?.updateTemplates(arrange()); refreshStops() }
-        showTrip()
-    }
-
-    @objc private func tick() {
-        tripChanged()   // wiek danych; jazda mogła też wygasnąć (12 h ciszy)
-        refreshStops()
-        refreshNearby()
-    }
-
-    private func refreshNearby() {
-        near?.refresh()
-        cheap?.refresh()
-    }
-
-    // MARK: - Trasa i Postoje
-
-    private func showTrip() {
-        guard let t = CarTripStore.running, let trip = tripTab, let list = stopsTab else { return }
-        let next = t.ahead.first
-        trip.title = text.nextTitle(t)
-        trip.items = text.nextRows(t, live: next.flatMap { live[$0.id] }, now: CarTrip.nowMs()).map(CarPlaySceneDelegate.item)
-        if let n = next { trip.actions = [goButton(n.lat, n.lon)] }
-        else if let la = t.toLat, let lo = t.toLon { trip.actions = [goButton(la, lo)] }
-        else { trip.actions = [] }
-
-        // część aut pokazuje najwyżej 12 wierszy: ostatni jest zawsze dla mety
-        let size = CPListItem.maximumImageSize
-        let max = Swift.max(2, min(12, CPListTemplate.maximumItemCount))
-        var rows = t.ahead.prefix(max - 1).enumerated().map { i, s -> CPListItem in
-            let x = live[s.id]
-            let r = CPListItem(text: s.name, detailText: text.stopLine(s, x), image: CarPin.dot("\(i + 1)", CarPin.color(x), size))
-            r.accessoryType = .disclosureIndicator
-            r.handler = { [weak self] _, done in self?.openStation(s); done() }
-            return r
-        }
-        if t.to != nil || t.left != nil {
-            rows.append(CPListItem(text: t.to ?? text.s("dest"), detailText: text.destLine(t), image: CarPin.dot(text.s("destLabel"), CarPin.accent, size)))
-        }
-        list.updateSections([CPListSection(items: rows, header: text.stopsHeader(t), sectionIndexTitle: nil)])
-    }
-
-    /// Karta ładowarki z listy postojów: od razu z tym, co wiemy, potem świeże dane.
-    private func openStation(_ s: CarTrip.Stop) {
-        let card = CPInformationTemplate(title: s.name, layout: .twoColumn, items: text.stationRows(live[s.id], CarTripStore.price).map(CarPlaySceneDelegate.item),
-                                         actions: [goButton(s.lat, s.lon)])
-        ui?.pushTemplate(card, animated: true, completion: nil)
-        Task {
-            guard let x = await CarApi.byIds([s.id])?.first else { return } // bez sieci zostaje to, co było
-            card.items = text.stationRows(x, CarTripStore.price).map(CarPlaySceneDelegate.item)
+        let root = CarNearbyScreen(self, .near)
+        screens = [root]
+        controller.setRootTemplate(root.template, animated: false) { [weak self] _, _ in
+            Task { @MainActor in
+                root.refresh()
+                if let self, CarTripStore.running != nil { self.push(CarTripScreen(self)) }
+            }
         }
     }
 
-    /// Świeża zajętość postojów przed autem.
-    private func refreshStops() {
+    // MARK: - przechodzenie między ekranami
+
+    private var top: CarScreen? { controller.topTemplate.flatMap { t in screens.first { $0.template === t } } }
+    func isTop(_ s: CarScreen) -> Bool { controller.topTemplate === s.template }
+
+    func push(_ s: CarScreen) {
+        guard !pushing, controller.templates.count < CarUI.maxDepth else { return } // podwójne stuknięcie albo za głęboko
+        pushing = true
+        // ekrany, z których kierowca już wrócił, nie są potrzebne
+        screens.removeAll { x in !controller.templates.contains { $0 === x.template } }
+        screens.append(s)
+        controller.pushTemplate(s.template, animated: true) { [weak self] _, _ in Task { @MainActor in self?.pushing = false } }
+    }
+    func back() { controller.popTemplate(animated: true, completion: nil) }
+    func home(then: (() -> Void)? = nil) {
+        controller.popToRootTemplate(animated: true) { _, _ in Task { @MainActor in then?() } }
+    }
+    /// Trasa zawsze leży prosto na „W pobliżu”, żeby starczyło głębokości na Postoje i kartę.
+    func openTrip() {
+        guard CarTripStore.running != nil else { return }
+        if controller.templates.count <= 1 { push(CarTripScreen(self)); return }
+        home { [weak self] in if let self { self.push(CarTripScreen(self)) } }
+    }
+
+    nonisolated func templateDidAppear(_ t: CPTemplate, animated: Bool) {
+        Task { @MainActor in self.screens.first { $0.template === t }?.refresh() }
+    }
+
+    // MARK: - zdarzenia
+
+    func visible(_ on: Bool) {
+        onScreen = on
+        if on { place.start(); tick() } else { place.stop() }
+    }
+
+    /// Co minutę: wiek danych, zajętość, kilometry; jazda mogła też wygasnąć (12 h ciszy).
+    func tick() {
+        guard onScreen else { return }
+        tripChanged()
+        top?.refresh()
+    }
+
+    func tripChanged() {
+        let new = CarText(CarTripStore.lang)
+        if new.lang != text.lang { text = new; build(); return }
+        for s in screens { s.tripChanged() }
+    }
+
+    /// Pytanie o świeżą zajętość wszystkich postojów przed autem.
+    func refreshStops(_ done: @escaping () -> Void) {
         guard let ids = CarTripStore.running?.ahead.map(\.id), !ids.isEmpty else { return }
         Task {
-            guard let l = await CarApi.byIds(ids) else { return }
+            guard let l = await CarApi.byIds(ids) else { return } // bez sieci zostają poprzednie dane
             live = Dictionary(l.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            showTrip()
+            done()
         }
     }
 
-    private static func item(_ r: CarText.Row) -> CPInformationItem { CPInformationItem(title: r.title, detail: r.detail) }
+    // MARK: - wspólne klocki
 
-    // MARK: - „Jedź”
-
-    private func goButton(_ lat: Double, _ lon: Double) -> CPTextButton {
-        CPTextButton(title: text.s("drive"), textStyle: .confirm) { [weak self] _ in self?.go(lat, lon) }
+    func message(_ key: String, then: (() -> Void)? = nil) {
+        guard controller.presentedTemplate == nil else { return }
+        let ok = CPAlertAction(title: "OK", style: .cancel) { [weak self] _ in
+            self?.controller.dismissTemplate(animated: true) { _, _ in Task { @MainActor in then?() } }
+        }
+        controller.presentTemplate(CPAlertTemplate(titleVariants: [text.s(key)], actions: [ok]), animated: true, completion: nil)
     }
 
+    func goButton(_ lat: Double, _ lon: Double) -> CPTextButton {
+        CPTextButton(title: text.s("drive"), textStyle: .confirm) { [weak self] _ in self?.drive(lat, lon) }
+    }
     /// Mapy Apple na ekranie auta (scene.open – tak każe Apple; UIApplication.open otworzyłoby je na telefonie).
-    private func go(_ lat: Double, _ lon: Double) {
+    private func drive(_ lat: Double, _ lon: Double) {
         guard let u = URL(string: String(format: "maps://?daddr=%.6f,%.6f&dirflg=d", lat, lon)) else { return }
-        scene?.open(u, options: nil) { [weak self] ok in
-            guard !ok, let self else { return }
-            let a = CPAlertTemplate(titleVariants: [self.text.s("noNav")], actions: [CPAlertAction(title: "OK", style: .cancel) { [weak self] _ in
-                self?.ui?.dismissTemplate(animated: true, completion: nil)
-            }])
-            self.ui?.presentTemplate(a, animated: true, completion: nil)
-        }
+        scene?.open(u, options: nil) { [weak self] ok in Task { @MainActor in if !ok { self?.message("noNav") } } }
+    }
+
+    /// Punkt na mapie Apple: pinezka z napisem, dwie linijki, „Jedź” i „Szczegóły”.
+    func point(_ name: String, _ lat: Double, _ lon: Double, _ lines: (String, String), label: String, color: UIColor, details: @escaping () -> Void) -> CPPointOfInterest {
+        var size = CGSize(width: 40, height: 40), big = size // iOS 15 nie podaje wymiaru
+        if #available(iOS 16.0, *) { size = CPPointOfInterest.pinImageSize; big = CPPointOfInterest.selectedPinImageSize }
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: .init(latitude: lat, longitude: lon)))
+        item.name = name
+        let p = CPPointOfInterest(location: item, title: name, subtitle: lines.0, summary: lines.1,
+                                  detailTitle: name, detailSubtitle: lines.0, detailSummary: lines.1, pinImage: CarPin.pin(label, color, size))
+        if #available(iOS 16.0, *) { p.selectedPinImage = CarPin.pin(label, color, big) }
+        p.primaryButton = goButton(lat, lon)
+        p.secondaryButton = CPTextButton(title: text.s("details"), textStyle: .normal) { _ in details() }
+        return p
     }
 }
 
-extension CarPlaySceneDelegate: CPTabBarTemplateDelegate {
-    /// Wejście na zakładkę z ładowarkami układa listę od nowa wokół auta.
-    func tabBarTemplate(_ bar: CPTabBarTemplate, didSelect t: CPTemplate) {
-        if t === near?.template { near?.search() }
-        if t === cheap?.template { cheap?.search() }
-    }
-}
-
-/// Zakładka z mapą ładowarek. Lista zmienia się po wejściu na zakładkę albo gdy auto odjechało, a co minutę sama zajętość –
-/// żeby pinezki nie skakały kierowcy pod palcem.
-@MainActor
-private final class NearbyTab {
-    /// Najpierw szukamy blisko; dopiero gdy nic nie ma – daleko (np. autostrada za granicą).
-    static let nearKm = 30.0, farKm = 100.0
-    /// Tyle pinezek mieści szablon Apple.
-    static let maxPins = 12
-    /// Po tylu km od ostatniego szukania lista układa się od nowa.
-    static let movedKm = 5.0
-
-    let template: CPPointOfInterestTemplate
-    private let title: String, sort: String, text: CarText
-    private let go: (Double, Double) -> Void
-    private let place = CarPlace()
-    private var stations: [CarStation] = []
-    private var center: CLLocationCoordinate2D?
-    private var busy = false
-
-    init(_ title: String, _ icon: String, _ sort: String, _ text: CarText, go: @escaping (Double, Double) -> Void) {
-        self.title = title; self.sort = sort; self.text = text; self.go = go
-        template = CPPointOfInterestTemplate(title: text.s("searching"), pointsOfInterest: [], selectedIndex: NSNotFound)
-        template.tabTitle = title
-        template.tabImage = UIImage(systemName: icon)
-    }
-
-    /// Co minutę: nowa lista, gdy jej nie ma albo auto odjechało; inaczej tylko zajętość.
-    func refresh() {
-        guard !busy else { return }
-        guard !stations.isEmpty, let c = center else { search(); return }
-        busy = true
-        Task {
-            defer { busy = false }
-            if let p = await place.find(CarTripStore.running),
-               CLLocation(latitude: p.latitude, longitude: p.longitude).distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) > NearbyTab.movedKm * 1000 {
-                await load()
-                return
-            }
-            guard let fresh = await CarApi.byIds(stations.map(\.id)) else { return }
-            let by = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            let new = stations.map { s in by[s.id].map { s.withOccupancy(of: $0) } ?? s }
-            // przerysowanie zamyka otwartą kartę stacji, dlatego tylko gdy zajętość naprawdę się zmieniła
-            guard zip(new, stations).contains(where: { text.occupancy($0) != text.occupancy($1) }) else { return }
-            stations = new
-            show()
-        }
-    }
-
-    /// Lista od nowa wokół auta.
-    func search() {
-        guard !busy else { return }
-        busy = true
-        Task { await load(); busy = false }
-    }
-
-    private func load() async {
-        guard let c = await place.find(CarTripStore.running) else { problem(place.allowed ? "noPosition" : "noPermission"); return }
-        let take = NearbyTab.maxPins + 6
-        guard var l = await CarApi.nearby(c, radiusKm: NearbyTab.nearKm, take: take, sort: sort) else { problem("noNet"); return }
-        l = CarStation.usable(l, max: NearbyTab.maxPins)
-        if l.isEmpty {
-            guard let far = await CarApi.nearby(c, radiusKm: NearbyTab.farKm, take: take, sort: sort) else { problem("noNet"); return }
-            l = CarStation.usable(far, max: NearbyTab.maxPins)
-        }
-        center = c
-        stations = l
-        if l.isEmpty { template.title = text.s("none"); template.setPointsOfInterest([], selectedIndex: NSNotFound) } else { show() }
-    }
-
-    /// Kłopot zamiast listy; stara lista zostaje – w jeździe lepsza niż pusty ekran.
-    private func problem(_ key: String) { if stations.isEmpty { template.title = text.s(key) } }
-
-    private func show() {
-        let price = CarTripStore.price
-        var pin = CGSize(width: 40, height: 40), big = pin // iOS 15 nie podaje wymiaru
-        if #available(iOS 16.0, *) { pin = CPPointOfInterest.pinImageSize; big = CPPointOfInterest.selectedPinImageSize }
-        template.title = title
-        template.setPointsOfInterest(stations.map { s in
-            let item = MKMapItem(placemark: MKPlacemark(coordinate: .init(latitude: s.lat, longitude: s.lon)))
-            item.name = s.name
-            let (a, b) = text.nearbyLines(s, price), label = text.pin(price.station(s)), color = CarPin.color(s)
-            let rows = text.stationRows(s, price)
-            let p = CPPointOfInterest(location: item, title: s.name, subtitle: a, summary: b,
-                                      detailTitle: s.name, detailSubtitle: a, detailSummary: b + "\n" + rows[1].title + ": " + rows[1].detail,
-                                      pinImage: CarPin.price(label, color, pin))
-            if #available(iOS 16.0, *) { p.selectedPinImage = CarPin.price(label, color, big) }
-            p.primaryButton = CPTextButton(title: text.s("drive"), textStyle: .confirm) { [go] _ in go(s.lat, s.lon) }
-            return p
-        }, selectedIndex: NSNotFound)
-    }
+extension CPInformationItem {
+    convenience init(_ r: CarText.Row) { self.init(title: r.title, detail: r.detail) }
 }

@@ -4,36 +4,42 @@
 # Zdjęcia trafiają do dziennika jako base64 między znacznikami „ZDJECIE nazwa … KONIEC” (plików z Actions Claude nie pobierze).
 set -u
 APP="$1"; ID=pl.evplanner.app; OUT="${RUNNER_TEMP:-/tmp}/zdjecia"; mkdir -p "$OUT"
+KLIK="$OUT/klik"; swiftc "$(dirname "$0")/klik.swift" -o "$KLIK"
 
-# zdjęcie zmniejszone do 1200 px i wypisane do dziennika
+# zdjęcie zmniejszone i wypisane do dziennika: pokaz plik nazwa [najdłuższy bok]
 pokaz() {
-  [ -s "$1" ] || { echo "brak zdjęcia $1"; return; }
+  [ -s "$1" ] || { echo "brak zdjęcia $2"; return; }
   sips -s format jpeg -s formatOptions 70 -Z "${3:-1200}" "$1" --out "$OUT/$2.jpg" >/dev/null
   echo "ZDJECIE $2"; base64 -b 3000 -i "$OUT/$2.jpg"; echo "KONIEC $2"
 }
+ekran() { screencapture -x "$OUT/$1.png"; pokaz "$OUT/$1.png" "$1" 1600; }
+# osascript potrafi czekać bez końca na zgodę systemu, dlatego z limitem czasu
+skrypt() { perl -e 'alarm 20; exec @ARGV' osascript -e "$1" 2>&1; }
 
-# 1. Symulator z włączonym ekranem CarPlay
-UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
-defaults write com.apple.iphonesimulator CarPlay -bool YES
+# 1. Najnowszy iPhone w symulatorze
+UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys,re
+d=json.load(sys.stdin)['devices']; k=max((k for k in d if 'iOS' in k and any('iPhone' in x['name'] for x in d[k])), key=lambda k:[int(n) for n in re.findall(r'\d+',k)])
+print([x['udid'] for x in d[k] if 'iPhone' in x['name']][0]); print(k,file=sys.stderr)")
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b | tail -1
-open -a Simulator --args -CurrentDeviceUDID "$UDID"; sleep 15
 
-# 2. Aplikacja: zgoda na lokalizację, pozycja pod Łodzią
+# 2. Aplikacja: zgoda na lokalizację, pozycja pod Radzyminem
 xcrun simctl install "$UDID" "$APP" || exit 1
 xcrun simctl privacy "$UDID" grant location-always $ID
-xcrun simctl location "$UDID" set 51.90,19.60
-xcrun simctl launch "$UDID" $ID; sleep 15
-xcrun simctl io "$UDID" screenshot "$OUT/telefon.png"; pokaz "$OUT/telefon.png" telefon 700
+xcrun simctl location "$UDID" set 52.41,21.18
+defaults write com.apple.iphonesimulator CarPlay -bool YES
+open -a Simulator --args -CurrentDeviceUDID "$UDID"; sleep 12
 
-# 3. Okno CarPlay z menu Symulatora i zdjęcia
-osascript -e 'tell application "Simulator" to activate' -e 'delay 1' \
-  -e 'tell application "System Events" to tell process "Simulator" to click menu item "CarPlay" of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1' 2>&1
+# 3. Ekran CarPlay z menu Symulatora
+skrypt 'tell application "Simulator" to activate'
+skrypt 'tell application "System Events" to tell process "Simulator" to get name of menu items of menu 1 of menu bar item "I/O" of menu bar 1'
+skrypt 'tell application "System Events" to tell process "Simulator" to get name of menu items of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1'
+skrypt 'tell application "System Events" to tell process "Simulator" to click menu item "CarPlay" of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1'
 sleep 12
-xcrun simctl io "$UDID" enumerate
+skrypt 'tell application "System Events" to tell process "Simulator" to get {name, position, size} of windows'
+xcrun simctl io "$UDID" enumerate | head -60
 xcrun simctl io "$UDID" screenshot --display=external "$OUT/auto.png"; pokaz "$OUT/auto.png" auto
-screencapture -x "$OUT/ekran.png"; pokaz "$OUT/ekran.png" ekran 1600
-osascript -e 'tell application "System Events" to tell process "Simulator" to get {name, position, size} of windows' 2>&1
+ekran ekran
 
 # 4. Awarie aplikacji, jeśli były
-ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i '^App' && head -c 6000 ~/Library/Logs/DiagnosticReports/App*.ips
+for f in ~/Library/Logs/DiagnosticReports/App*.ips; do [ -f "$f" ] && head -c 6000 "$f"; done
 exit 0

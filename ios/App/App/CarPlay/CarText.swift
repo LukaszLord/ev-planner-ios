@@ -8,10 +8,10 @@ struct CarText {
     let lang: String
     private let loc: Locale
 
-    /// Język ustawiony w aplikacji (podaje go strona); nil = język telefonu; nieobsługiwany = polski, jak w Android Auto.
-    init(_ code: String?) {
-        let c = String((code ?? Locale.preferredLanguages.first ?? "pl").lowercased().prefix(2))
-        lang = CarStrings.languages.contains(c) ? c : "pl"
+    /// Język ustawiony w aplikacji; nieznany = pierwszy znany z listy języków telefonu, a gdy żadnego – angielski (jak na stronie).
+    /// Języka auta nie bierzemy pod uwagę: w Android Auto skończyło się to angielskimi ekranami w polskim aucie.
+    init(_ code: String?, phone: [String] = Locale.preferredLanguages) {
+        lang = ([code].compactMap { $0 } + phone).map { String($0.lowercased().prefix(2)) }.first(where: CarStrings.languages.contains) ?? "en"
         loc = Locale(identifier: lang)
     }
 
@@ -36,8 +36,9 @@ struct CarText {
     }
     func money0(_ v: Double, _ sym: String) -> String { "\(Int(v.rounded())) \(sym)" }
     func perKwh(_ v: Double, _ sym: String) -> String { String(format: "%.2f", locale: loc, v) + " \(sym)/kWh" }
-    /// Sama liczba na pinezkę: „2,19”.
-    func pin(_ v: Double?) -> String { v.map { String(format: "%.2f", locale: loc, $0) } ?? "?" }
+    func kw(_ x: CarStation) -> String { "\(Int(x.maxPowerKw.rounded())) kW" }
+    /// Napis na pinezkę: cena „2,19”, a bez niej moc „150 kW”.
+    func pin(_ x: CarStation, _ p: CarPrice) -> String { p.station(x).map { String(format: "%.2f", locale: loc, $0) } ?? kw(x) }
     /// 15:40 w strefie telefonu
     static func clock(_ ms: Double, zone: TimeZone = .current) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone; f.dateFormat = "HH:mm"
@@ -56,7 +57,7 @@ struct CarText {
         if x.broken >= x.known { return s("broken") }
         if x.free <= 0 { return s("allBusy") }
         let t = s("free", x.free, x.known)
-        return x.oldHours.map { t + " (" + s("oldHours", $0) + ")" } ?? t
+        return x.oldHours.map { t + ", " + s("oldHours", $0) } ?? t
     }
     /// Postój: świeża zajętość z serwera, a bez niej z planu (z dopiskiem „wg planu”).
     func occupancy(_ p: CarTrip.Stop, _ live: CarStation?) -> String {
@@ -65,53 +66,98 @@ struct CarText {
         return s("free", f, a) + " (" + s("fromPlan") + ")"
     }
 
+    /// Pinezka postoju: numer, a gdy znamy zajętość, także wolne miejsca: „2 · 3/4”.
+    func stopPin(_ i: Int, _ live: CarStation?) -> String {
+        guard let x = live, x.known > 0 else { return "\(i + 1)" }
+        return "\(i + 1) · \(x.free)/\(x.known)"
+    }
+    /// „CCS: 2 z 4 · CHAdeMO: 0 z 1” – tylko szybkie i ze znanym stanem; jeden typ = sama nazwa, bo liczba jest już obok.
+    func plugs(_ x: CarStation) -> String? {
+        let dc = x.plugs.filter(\.dc)
+        if dc.count == 1 { return dc[0].name }
+        let all = dc.filter { $0.known > 0 }.map { s("plugFree", $0.name, $0.free, $0.known) }
+        return all.isEmpty ? nil : all.joined(separator: " · ")
+    }
+    /// „całą dobę” / „otwarte do 22:00” / „zamknięte do pon. 06:00”; nil = rejestr nie podaje godzin.
+    func hours(_ h: CarStation.Hours?) -> String? {
+        guard let h, !h.stale() else { return nil }
+        if h.always { return s("always") }
+        guard var t = h.time else { return h.open ? nil : s("closed") }
+        if !h.open, let d = h.day {
+            var c = Calendar(identifier: .gregorian); c.locale = loc
+            t = c.shortWeekdaySymbols[((d % 7) + 7) % 7] + " " + t // serwer: 1 = poniedziałek, tu: 0 = niedziela
+        }
+        return s(h.open ? "openTo" : "closedTo", t)
+    }
+
     // ---------------- ekrany ----------------
 
     struct Row: Equatable { let title: String, detail: String }
 
-    /// Zakładka „Trasa”: następny postój, a gdy ładowań już nie ma – meta. Tytułem ekranu jest nazwa miejsca.
+    /// „Trasa”: następny postój, a gdy ładowań już nie ma – meta. Tytułem ekranu jest nazwa miejsca.
+    /// Meta ma własny wiersz, bo na mapie postojów nie wolno jej pokazać (Apple: tylko ładowarki).
     func nextTitle(_ t: CarTrip) -> String { t.ahead.first?.name ?? t.to ?? s("dest") }
     func nextRows(_ t: CarTrip, live: CarStation?, now: Double) -> [Row] {
         let old = t.staleMinutes(now)
         let stale = old == 0 ? nil : s("stale", min(Double(old)))
         let soc = t.soc.map { s("socNow", CarText.pct($0)) + (t.socLive ? " " + s("fromCar") : "") }
+        let end = CarText.join(t.left.map(km), t.arrival.map { s("arrival", CarText.clock($0)) })
         guard let n = t.ahead.first else {
-            return [Row(title: s("dest"), detail: CarText.join(t.left.map(km), t.arrival.map { s("arrival", CarText.clock($0)) }, stale)),
+            return [Row(title: s("dest"), detail: CarText.join(end, stale)),
                     Row(title: s("socThere"), detail: CarText.join(CarText.pct(t.arrivalSoc), soc)),
                     Row(title: s("charging"), detail: s("noMore"))]
         }
         let place = n.here ? s("here") : CarText.join(n.km.map { s("in", km($0)) }, n.min.map(min))
-        return [Row(title: s("next"), detail: CarText.join(place, stale)),
-                Row(title: s("socThere"), detail: CarText.join(CarText.pct(n.socIn), soc)),
-                Row(title: s("charging"), detail: CarText.join(n.socOut.map { s("toPct", CarText.pct($0)) }, n.chargeMin.map(min), n.cost, n.price)),
-                Row(title: s("occupancy"), detail: occupancy(n, live))]
+        var rows = [Row(title: s("next"), detail: CarText.join(place, stale)),
+                    Row(title: s("socThere"), detail: CarText.join(CarText.pct(n.socIn), soc)),
+                    Row(title: s("charging"), detail: CarText.join(n.socOut.map { s("toPct", CarText.pct($0)) }, n.chargeMin.map(min), n.cost, n.price)),
+                    Row(title: s("occupancy"), detail: occupancy(n, live))]
+        let dest = CarText.join(t.to, end, t.arrivalSoc.map { CarText.pct($0) })
+        if !dest.isEmpty { rows.append(Row(title: s("dest"), detail: dest)) }
+        return rows
     }
 
-    /// Zakładka „Postoje”: nagłówek „Postoje · 170 zł” i wiersze. CarPlay ma jedną linijkę szczegółów, więc zajętość
-    /// i km są na początku (koniec bywa ucinany).
-    func stopsHeader(_ t: CarTrip) -> String { CarText.join(s("stops"), t.total) }
-    func stopLine(_ p: CarTrip.Stop, _ live: CarStation?) -> String {
+    /// „Postoje”: tytuł „Postoje · 170 zł” i dwie linijki pod nazwą każdego postoju.
+    func stopsTitle(_ t: CarTrip) -> String { CarText.join(s("stops"), t.total) }
+    func stopLines(_ p: CarTrip.Stop, _ live: CarStation?) -> (String, String) {
         var charge: String?
         if let a = p.socIn, let b = p.socOut { charge = CarText.pct(a) + " → " + CarText.pct(b) }
-        return CarText.join(p.km.map(km), occupancy(p, live), charge, p.chargeMin.map(min), p.cost)
-    }
-    func destLine(_ t: CarTrip) -> String {
-        CarText.join(t.left.map(km), t.arrival.map { s("arrival", CarText.clock($0)) }, t.arrivalSoc.map { s("socLeft", CarText.pct($0)) })
+        return (CarText.join(p.km.map(km), charge, p.chargeMin.map(min)), CarText.join(p.cost, occupancy(p, live)))
     }
 
-    /// Karta jednej ładowarki.
+    /// Karta jednej ładowarki; wiersz „Ładowanie 10 → 80 %” tylko wtedy, gdy znamy koszt. nil = stacji nie udało się pobrać.
     func stationRows(_ x: CarStation?, _ p: CarPrice) -> [Row] {
-        guard let x else { return ["price", "session", "occupancy", "power"].map { Row(title: s($0), detail: "–") } }
-        let ses = p.pick(x.sessionNet, x.sessionGross, x.country)
-        return [Row(title: s("price"), detail: p.station(x).map { perKwh($0, p.sym) } ?? s("noPrice")),
-                Row(title: s("session"), detail: ses.map { CarText.join(money0($0, p.sym), x.sessionMinutes > 0 ? min(Double(x.sessionMinutes)) : nil) } ?? "–"),
-                Row(title: s("occupancy"), detail: occupancy(x)),
-                Row(title: s("power"), detail: CarText.join("\(Int(x.maxPowerKw.rounded())) kW", x.city))]
+        guard let x else { return [Row(title: s("noDetails"), detail: "")] }
+        var rows = [Row(title: s("price"), detail: CarText.join(p.station(x).map { perKwh($0, p.sym) } ?? s("noPrice"), kw(x)))]
+        if let ses = p.pick(x.sessionNet, x.sessionGross, x.country) {
+            rows.append(Row(title: s("session"), detail: CarText.join(money0(ses, p.sym), x.sessionMinutes > 0 ? min(Double(x.sessionMinutes)) : nil)))
+        }
+        let way = CarText.join(x.distanceKm > 0 ? km(x.distanceKm) : nil, x.city, hours(x.hours))
+        rows.append(Row(title: s("occupancy"), detail: CarText.join(occupancy(x), plugs(x))))
+        if !way.isEmpty { rows.append(Row(title: s("way"), detail: way)) }
+        return rows
     }
 
-    /// „W pobliżu” i „Najtańsze”: dwie linijki pod nazwą stacji.
-    func nearbyLines(_ x: CarStation, _ p: CarPrice) -> (String, String) {
-        (CarText.join(km(x.distanceKm), p.station(x).map { perKwh($0, p.sym) } ?? s("noPrice")),
-         CarText.join(occupancy(x), "\(Int(x.maxPowerKw.rounded())) kW"))
+    /// Listy ładowarek: dwie linijki pod nazwą stacji. fromPlace = kilometry liczone od znalezionego miejsca, nie od auta.
+    func nearbyLines(_ x: CarStation, _ p: CarPrice, fromPlace: Bool = false) -> (String, String) {
+        let d = fromPlace ? s("fromPlace", km(x.distanceKm)) : km(x.distanceKm)
+        return (CarText.join(d, kw(x), p.station(x).map { perKwh($0, p.sym) } ?? s("noPrice")),
+                CarText.join(x.shut ? hours(x.hours) : nil, occupancy(x)))
     }
+
+    /// Tytuł listy: „W pobliżu · 30 km · od 150 kW · wolne”.
+    func listTitle(_ k: CarList.Kind, _ f: CarFilters, shownKm: Int) -> String {
+        let name: String
+        switch k {
+        case .mine: return s("mine")
+        case .place(let n, _, _): name = n
+        case .cheap: name = s("cheapest")
+        case .near: name = s(["price": "cheapest", "power": "strongest"][f.order] ?? "nearby")
+        }
+        return CarText.join(name, "\(shownKm) km", f.power > 0 ? s("fromKw", f.power) : nil, f.onlyFree ? s("onlyFreeShort") : nil)
+    }
+
+    /// Pozycje do wyboru w Filtrach.
+    func powerName(_ kw: Int) -> String { kw == 0 ? s("anyPower") : s("fromKw", kw) }
+    func orderName(_ o: String) -> String { s(["price": "orderPrice", "power": "orderPower"][o] ?? "orderNear") }
 }

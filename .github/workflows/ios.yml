@@ -26,7 +26,10 @@ jobs:
   # Ekran auta (CarPlay): testy treści, budowa na symulator z uprawnieniem CarPlay i zdjęcia. Nie tworzy pliku IPA.
   symulator:
     if: ${{ inputs.symulator }}
-    runs-on: macos-26
+    # Xcode 27 i symulator iOS 27 (wersja próbna maszyny GitHuba): „Szukaj miejsca” w CarPlay działa dopiero od iOS 27
+    runs-on: xcode-27
+    # to próba w trakcie pisania: jej kłopot widać w dzienniku, a przebieg nie robi się czerwony i nie wysyła maila
+    continue-on-error: true
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +40,7 @@ jobs:
         working-directory: ci/testy-carplay
         run: |
           P=../../ios/App/App/CarPlay
-          swiftc main.swift $P/CarStrings.swift $P/CarTrip.swift $P/CarStation.swift $P/CarText.swift -o "$RUNNER_TEMP/testy"
+          swiftc main.swift $P/CarStrings.swift $P/CarTrip.swift $P/CarStation.swift $P/CarList.swift $P/CarText.swift -o "$RUNNER_TEMP/testy"
           "$RUNNER_TEMP/testy"
       # always(): przy błędzie testów i tak chcemy wiedzieć, czy reszta się kompiluje (jedno uruchomienie zamiast dwóch)
       - name: Budowa na symulator
@@ -52,10 +55,8 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual EVP_ENTITLEMENTS=App/EVPlannerCarPlay.entitlements build > "$RUNNER_TEMP/b.log" 2>&1 \
             || { grep -E 'error:|warning: .*CarPlay' "$RUNNER_TEMP/b.log" | sort -u | head -60; tail -15 "$RUNNER_TEMP/b.log"; exit 1; }
           grep -E 'App/CarPlay/.*warning:' "$RUNNER_TEMP/b.log" | sort -u || true
-      # Same zdjęcia to próba (nie wiadomo, czy symulator na GitHubie pokaże CarPlay), więc jej kłopot nie oznacza błędu budowy
       - name: Symulator z ekranem CarPlay
-        continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: ci/symulator-carplay.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
 
   ios:

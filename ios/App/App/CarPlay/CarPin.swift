@@ -1,23 +1,23 @@
-// EV Planner – CarPlay: obrazki rysowane w kodzie (pinezka z ceną na mapie, numer postoju i meta na liście).
+// EV Planner – CarPlay: obrazki rysowane w kodzie (pinezka z ceną albo numerem postoju).
 
 import UIKit
 
 enum CarPin {
-    /// Kolor EV Plannera (#087A70), ten sam co w Android Auto.
-    static let accent = UIColor(red: 0x08 / 255, green: 0x7A / 255, blue: 0x70 / 255, alpha: 1)
-
-    /// Kolor zajętości, jak na mapie: zielony = wolne, żółty = zajęte, czerwony = nie działa, szary = nie wiadomo.
+    /// Kolor zajętości, ten sam co w Android Auto 1.1.1 (PinArt.java); biały napis ma na każdym kontrast co najmniej 4,5:1.
     static func color(_ s: CarStation?) -> UIColor {
         switch s?.state ?? .unknown {
-        case .free: return UIColor(red: 0.12, green: 0.56, blue: 0.31, alpha: 1)
-        case .busy: return UIColor(red: 0.75, green: 0.48, blue: 0, alpha: 1)
-        case .broken: return UIColor(red: 0.78, green: 0.16, blue: 0.16, alpha: 1)
-        case .unknown: return UIColor(white: 0.42, alpha: 1)
+        case .free: return rgb(0x1B7F45)
+        case .busy: return rgb(0x9A6500)
+        case .broken: return rgb(0xC0392B)
+        case .unknown: return rgb(0x5F6368)
         }
     }
+    private static func rgb(_ v: Int) -> UIColor {
+        UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+    }
 
-    /// Tabliczka z ceną; wymiar podaje CarPlay (nie wolno go przekroczyć).
-    static func price(_ text: String, _ color: UIColor, _ size: CGSize) -> UIImage {
+    /// Plakietka z napisem; wymiar podaje CarPlay (nie wolno go przekroczyć).
+    static func pin(_ text: String, _ color: UIColor, _ size: CGSize) -> UIImage {
         UIGraphicsImageRenderer(size: size).image { _ in
             let h = min(size.height, size.width * 0.62)
             let box = CGRect(x: 1, y: (size.height - h) / 2 + 1, width: size.width - 2, height: h - 2)
@@ -25,16 +25,6 @@ enum CarPin {
             color.setFill(); path.fill()
             UIColor.white.setStroke(); path.lineWidth = 1.5; path.stroke()
             draw(text, box.insetBy(dx: 3, dy: 1), h * 0.6)
-        }
-    }
-
-    /// Kółko z numerem postoju albo literą mety.
-    static func dot(_ text: String, _ color: UIColor, _ size: CGSize) -> UIImage {
-        UIGraphicsImageRenderer(size: size).image { _ in
-            let d = min(size.width, size.height)
-            let box = CGRect(x: (size.width - d) / 2, y: (size.height - d) / 2, width: d, height: d)
-            color.setFill(); UIBezierPath(ovalIn: box).fill()
-            draw(text, box.insetBy(dx: d * 0.15, dy: 0), d * 0.52)
         }
     }
 

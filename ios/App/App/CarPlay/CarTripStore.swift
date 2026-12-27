@@ -21,11 +21,29 @@ enum CarTripStore {
         return true
     }
 
+    /// Ustawienia aplikacji podane przy jej starcie (język i sposób liczenia cen), żeby ekran auta miał je także bez jazdy.
+    /// false = złe dane, nic nie zapisano.
+    static func saveApp(_ json: String) -> Bool {
+        guard json.count <= maxChars, let o = CarJson.object(json) else { return false }
+        if let l = CarJson.str(o, "lang") { d.set(l, forKey: "evp_car_lang") }
+        if CarPrice.parse(json) != nil { d.set(json, forKey: "evp_car_price") }
+        DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: nil) }
+        return true
+    }
+
     /// Trwająca jazda albo nil.
     static var running: CarTrip? {
         guard let t = CarTrip.parse(d.string(forKey: "evp_car_trip")), t.running(CarTrip.nowMs()) else { return nil }
         return t
     }
-    static var lang: String? { d.string(forKey: "evp_car_lang") }
+    static var lang: String? {
+        get { d.string(forKey: "evp_car_lang") }
+        set { d.set(newValue, forKey: "evp_car_lang") }
+    }
+    /// Filtry „W pobliżu” ustawiane w aucie; osobne od filtrów mapy w aplikacji.
+    static var filters: CarFilters {
+        get { CarFilters(d.string(forKey: "evp_car_filters")) }
+        set { d.set(newValue.key, forKey: "evp_car_filters") }
+    }
     static var price: CarPrice { CarPrice.parse(d.string(forKey: "evp_car_price")) ?? CarPrice() }
 }

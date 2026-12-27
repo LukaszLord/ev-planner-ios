@@ -9,10 +9,18 @@ import Capacitor
 class EvCarPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "EvCarPlugin"
     let jsName = "EvCar"
-    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "setTrip", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "setTrip", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setApp", returnType: CAPPluginReturnPromise)
+    ]
 
     @objc func setTrip(_ call: CAPPluginCall) {
         if let j = call.getString("json"), CarTripStore.save(j) { call.resolve() } else { call.reject("json") }
+    }
+
+    /// setApp({ json }) – { lang, price } przy starcie aplikacji i po zmianie ustawień (platform.js, carApp).
+    @objc func setApp(_ call: CAPPluginCall) {
+        if let j = call.getString("json"), CarTripStore.saveApp(j) { call.resolve() } else { call.reject("json") }
     }
 }
 
