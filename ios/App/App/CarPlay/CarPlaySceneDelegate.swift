@@ -170,12 +170,13 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
 
     // MARK: - wspólne klocki
 
-    func message(_ key: String, then: (() -> Void)? = nil) {
+    func message(_ key: String, then: (() -> Void)? = nil) { say(text.s(key), then: then) }
+    func say(_ sentence: String, then: (() -> Void)? = nil) {
         guard controller.presentedTemplate == nil else { return }
         let ok = CPAlertAction(title: "OK", style: .cancel) { [weak self] _ in
             self?.controller.dismissTemplate(animated: true) { _, _ in Task { @MainActor in then?() } }
         }
-        controller.presentTemplate(CPAlertTemplate(titleVariants: [text.s(key)], actions: [ok]), animated: true, completion: nil)
+        controller.presentTemplate(CPAlertTemplate(titleVariants: [sentence], actions: [ok]), animated: true, completion: nil)
     }
 
     /// „Jedź”: jeden punkt albo cała trasa (postoje i meta).

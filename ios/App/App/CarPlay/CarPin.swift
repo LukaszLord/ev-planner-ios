@@ -16,6 +16,9 @@ enum CarPin {
         UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
     }
 
+    /// Ikona wiersza listy w kolorze EV Planner: czytelna na ciemnym tle i na jasnym podświetleniu (bez koloru wychodziła czarna).
+    static func icon(_ name: String) -> UIImage? { UIImage(systemName: name)?.withTintColor(rgb(0x1FB5A6), renderingMode: .alwaysOriginal) }
+
     /// Plakietka z napisem; wymiar podaje CarPlay (nie wolno go przekroczyć).
     static func pin(_ text: String, _ color: UIColor, _ size: CGSize) -> UIImage {
         UIGraphicsImageRenderer(size: size).image { _ in

@@ -33,7 +33,7 @@ final class CarDestScreen: CarScreen {
         guard let ui else { return }
         var a: [CPListItem] = []
         if #available(iOS 27.0, *) {
-            let i = CPListItem(text: ui.text.s("search"), detailText: nil, image: UIImage(systemName: "magnifyingglass"))
+            let i = CPListItem(text: ui.text.s("search"), detailText: nil, image: CarPin.icon("magnifyingglass"))
             i.accessoryType = .disclosureIndicator
             i.handler = { [weak self] _, done in
                 if let self, let ui = self.ui { ui.push(CarSearchScreen(ui) { [weak self] p in self?.open(p) }) }
@@ -42,7 +42,7 @@ final class CarDestScreen: CarScreen {
             a.append(i)
         }
         for p in recent.prefix(CarList.maxPins - a.count) { // niektóre auta pokazują w liście najwyżej 12 wierszy
-            let i = CPListItem(text: p.name, detailText: p.detail, image: UIImage(systemName: "clock"))
+            let i = CPListItem(text: p.name, detailText: p.detail, image: CarPin.icon("clock"))
             i.handler = { [weak self] _, done in self?.open(p); done() }
             a.append(i)
         }
@@ -126,6 +126,7 @@ final class CarPlanScreen: CarScreen {
             guard let r = await self?.answer(), !Task.isCancelled, let self else { return }
             busy = false; plan = r.0; error = r.1; counted = CarTrip.nowMs()
             show()
+            if unsaved, let ui, ui.isTop(self) { ui.say(ui.text.s("goalUnsaved")) }
         }
     }
 
@@ -173,11 +174,14 @@ final class CarPlanScreen: CarScreen {
             let i = CPListItem(text: r.title, detailText: r.detail)
             if let k = r.variant, let v = plan?.variants[k] {
                 i.accessoryType = .disclosureIndicator
-                i.handler = { [weak ui] _, done in if let ui { ui.push(CarVariantScreen(ui, r.title, v)) }; done() }
+                i.handler = { [weak ui] _, done in if let ui { ui.push(CarVariantScreen(ui, ui.text.s(CarPlan.names[k]), v)) }; done() }
+            } else if let more = r.more {
+                i.accessoryType = .disclosureIndicator
+                i.handler = { [weak ui] _, done in ui?.say(more); done() }
             }
             return i
         }
-        let goal = me == nil ? "…" : unsaved ? text(.goal) + "\n" + x.s("goalUnsaved") : CarText.join(text(.goal), x.s("planCheck"))
+        let goal = me == nil ? "…" : CarText.join(text(.goal), x.s("planCheck"))
         list.updateSections([CPListSection(items: [
             row("planBattery", x.batteryLine(battery), "battery.75", battery.map { !$0.live } ?? false) { $0.push(CarStepScreen($0, $1, nil)) },
             row("goal", goal, "flag.checkered", me != nil) { $0.push(CarStepScreen($0, $1, .goal)) }
@@ -185,7 +189,7 @@ final class CarPlanScreen: CarScreen {
     }
     /// Wiersz, który otwiera ekran obok; gdy nie ma czego zmieniać (jeszcze albo bateria z auta), sam napis.
     private func row(_ title: String, _ detail: String, _ icon: String, _ ready: Bool, _ open: @escaping (CarUI, CarPlanScreen) -> Void) -> CPListItem {
-        let i = CPListItem(text: ui?.text.s(title), detailText: detail, image: UIImage(systemName: icon))
+        let i = CPListItem(text: ui?.text.s(title), detailText: detail, image: CarPin.icon(icon))
         if ready { i.accessoryType = .disclosureIndicator }
         i.handler = { [weak self] _, done in if ready, let self, let ui = self.ui { open(ui, self) }; done() }
         return i

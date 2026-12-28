@@ -275,26 +275,33 @@ struct CarOwnTrip: Codable {
 /// Teksty ekranów planu.
 extension CarText {
     /// Wiersz wariantu; variant = numer wariantu, który można otworzyć.
-    struct PlanRow: Equatable { let title: String, detail: String, variant: Int? }
+    /// more = całe zdanie, gdy w wierszu mieści się tylko jego początek (stuknięcie je pokazuje).
+    struct PlanRow: Equatable { let title: String, detail: String, variant: Int?, more: String? }
 
     /// „62 % (z auta)”, „62 %” albo „…”, gdy jeszcze nie wiadomo.
     func battery(_ b: CarPlan.Battery?) -> String { b.map { CarText.pct($0.soc) + ($0.live ? " " + s("fromCar") : "") } ?? "…" }
     func batteryLine(_ b: CarPlan.Battery?) -> String { CarText.join(battery(b), b == nil || b!.live ? nil : s("planCheck")) }
 
-    /// Zawsze trzy te same wiersze: liczenie, wynik albo powód, dla którego wyniku nie ma.
+    /// Zawsze trzy wiersze: liczenie, wynik albo powód, dla którego wyniku nie ma. Pod tytułem CarPlay pokazuje tylko jedną linijkę
+    /// (zdjęcie z 28.12), dlatego koszt i liczba postojów są w tytule, a bateria na mecie na karcie wariantu.
     func planRows(_ plan: CarPlan?, busy: Bool, error: String?, _ price: CarPrice) -> [PlanRow] {
         var said: String?
         return CarPlan.names.enumerated().map { k, name in
             let v = busy ? nil : plan?.variants[k]
             if let v, v.ok {
-                return PlanRow(title: s(name), detail: CarText.join(min(v.total), s("arrival", CarText.clock(v.arrival)), km(v.km)) + "\n"
-                    + CarText.join(planCost(v, price), s("planStops", v.stops.count), s("socLeft", CarText.pct(v.arrivalSoc))), variant: k)
+                return PlanRow(title: CarText.join(s(name), planCost(v, price), s("planStops", v.stops.count)),
+                               detail: CarText.join(min(v.total), s("arrival", CarText.clock(v.arrival)), km(v.km)), variant: k, more: nil)
             }
             let why = busy ? s("planBusy") : error ?? (v != nil ? v!.error ?? s("planFailed") : s(plan?.locked[k] == true ? "planLocked" : "planNone"))
             defer { said = why }
-            return PlanRow(title: s(name), detail: !busy && why == said ? "–" : CarText.split(why), variant: nil) // ten sam powód wystarczy przeczytać raz
+            if !busy && why == said { return PlanRow(title: s(name), detail: "–", variant: nil, more: nil) } // ten sam powód wystarczy przeczytać raz
+            let start = CarText.split(why).components(separatedBy: "\n")[0]
+            return PlanRow(title: s(name), detail: start, variant: nil, more: why.count > CarText.lineChars ? why : nil)
         }
     }
+
+    /// Tyle znaków mieści na pewno linijka pod tytułem na małym ekranie CarPlay (800 × 480).
+    static let lineChars = 32
 
     /// Koszt ładowań w trasie; nil = nie ma ładowań.
     private func planCost(_ v: CarPlan.Variant, _ p: CarPrice) -> String? {
@@ -318,7 +325,7 @@ extension CarText {
         return r
     }
 
-    /// Odmowa planera bywa długa: w pierwszej linii samo „co jest nie tak”, w drugiej „co zrobić”. Kropka po skrócie zdania nie kończy.
+    /// Odmowa planera bywa długa: przed znakiem nowej linii samo „co jest nie tak”, po nim „co zrobić”. Kropka po skrócie zdania nie kończy.
     static func split(_ t: String) -> String {
         guard let r = t.range(of: "(?<!\\b(?:ul|al|pl|os|im|św|St|Str|ok|ca)\\.) (?<=\\. )(?=\\p{Lu})", options: .regularExpression) else { return t }
         return t.replacingCharacters(in: r, with: "\n")

@@ -35,7 +35,7 @@ final class CarMenuScreen: CarScreen {
     }
 
     private func item(_ title: String, _ sub: String, _ icon: String, _ run: @escaping (CarUI) -> Void) -> CPListItem {
-        let i = CPListItem(text: ui?.text.s(title), detailText: ui?.text.s(sub), image: UIImage(systemName: icon))
+        let i = CPListItem(text: ui?.text.s(title), detailText: ui?.text.s(sub), image: CarPin.icon(icon))
         i.accessoryType = .disclosureIndicator
         i.handler = { [weak ui] _, done in if let ui { run(ui) }; done() }
         return i
@@ -60,7 +60,7 @@ final class CarFilterScreen: CarScreen {
         guard let ui else { return }
         let f = CarTripStore.filters, x = ui.text
         let free = CPListItem(text: x.s("onlyFree"), detailText: x.s("onlyFreeSub"), image: nil,
-                              accessoryImage: UIImage(systemName: f.onlyFree ? "checkmark.circle.fill" : "circle"), accessoryType: .none)
+                              accessoryImage: CarPin.icon(f.onlyFree ? "checkmark.circle.fill" : "circle"), accessoryType: .none)
         free.handler = { [weak self] _, done in CarTripStore.filters.onlyFree.toggle(); self?.refresh(); done() }
         list.updateSections([CPListSection(items: [
             choice("radius", CarFilters.radii.map { "\($0) km" }, CarFilters.radii.firstIndex(of: f.radius)) { CarTripStore.filters.radius = CarFilters.radii[$0] },
@@ -86,7 +86,7 @@ final class CarChoiceScreen: CarScreen {
 
     init(_ ui: CarUI, _ title: String, _ names: [String], _ now: Int, _ set: @escaping (Int) -> Void) {
         let items = names.enumerated().map { n, name -> CPListItem in
-            let i = CPListItem(text: name, detailText: nil, image: nil, accessoryImage: n == now ? UIImage(systemName: "checkmark") : nil, accessoryType: .none)
+            let i = CPListItem(text: name, detailText: nil, image: nil, accessoryImage: n == now ? CarPin.icon("checkmark") : nil, accessoryType: .none)
             i.handler = { [weak ui] _, done in set(n); ui?.back(); done() }
             return i
         }

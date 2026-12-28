@@ -121,7 +121,7 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
         guard let ui, let list = stations else { return }
         let price = CarTripStore.price, x = ui.text
         // długi komunikat nie zmieści się w tytule: zostaje pierwsze zdanie
-        poi.title = problem.map { x.s($0).components(separatedBy: ". ")[0] } ?? x.listTitle(kind, CarTripStore.filters, shownKm: shownKm)
+        poi.title = problem.map { $0 == "none" ? x.s("noneShort") : x.s($0).components(separatedBy: ". ")[0] } ?? x.listTitle(kind, CarTripStore.filters, shownKm: shownKm)
         var place = false
         if case .place = kind { place = true }
         let rows = list.map { s in (s, x.nearbyLines(s, price, fromPlace: place), x.pin(s, price)) }

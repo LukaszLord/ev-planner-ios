@@ -19,7 +19,7 @@ final class CarOptionsScreen: CarScreen {
     func refresh() {
         guard let ui, let me = plan.me else { return }
         let x = ui.text, plan = self.plan, on = CarOptions.roof(me), trailer = CarOptions.trailer(me)
-        let roof = CPListItem(text: x.s("optRoof"), detailText: nil, image: nil, accessoryImage: UIImage(systemName: on ? "checkmark.circle.fill" : "circle"), accessoryType: .none)
+        let roof = CPListItem(text: x.s("optRoof"), detailText: nil, image: nil, accessoryImage: CarPin.icon(on ? "checkmark.circle.fill" : "circle"), accessoryType: .none)
         roof.handler = { [weak self] _, done in plan.setLoad(roof: !on, trailer: trailer); self?.refresh(); done() }
         let rows: [CPListItem] = [
             roof,
@@ -60,7 +60,8 @@ final class CarStepScreen: CarScreen {
         info.actions = [step("− 5 " + unit, up: false), step("+ 5 " + unit, up: true)]
         refresh()
     }
-    func refresh() { if let ui { info.items = [CPInformationItem(title: what.map { plan.text($0) } ?? plan.batteryText, detail: ui.text.s("planBack"))] } }
+    func refresh() { if let ui { info.items = [CPInformationItem(title: ui.text.s(what?.title ?? "planBattery"), detail: what.map { plan.text($0) } ?? plan.batteryText),
+                                         CPInformationItem(title: ui.text.s("planBack"), detail: nil)] } }
     func tripChanged() { }
 
     private func step(_ title: String, up: Bool) -> CPTextButton {

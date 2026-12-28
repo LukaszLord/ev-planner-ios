@@ -237,9 +237,9 @@ func plan(_ more: [String: Any] = [:], _ p: CarPrice = std, _ x: CarText = pl) -
 eq("CP13 ostatnie cele", CarPlan.recent(me).map(\.name), ["Gdańsk", "Łomża"]); eq("CP13 opis celu", gdansk.detail, "Polska")
 check("CP13 bez ustawień", CarPlan.recent([:]).isEmpty && !CarPlan.hasCar([:]) && CarPlan.hasCar(me))
 let p13 = plan(), rows13 = pl.planRows(p13, busy: false, error: nil, std), cheap = p13.variants[0]!
-eq("CP13 wiersze", rows13.map(\.title), ["Najtańsza", "Najszybsza", "Inna droga"]); eq("CP13 co można otworzyć", rows13.map(\.variant), [0, 1, nil])
-eq("CP13 najtańsza", nb(rows13[0].detail), "4 h 06 min · przyjazd \(CarText.clock(cheap.arrival)) · 298 km\n49 zł · postoje: 1 · na miejscu zostanie 15 %")
-check("CP13 najszybsza", nb(rows13[1].detail).hasPrefix("3 h 48 min") && nb(rows13[1].detail).contains("68 zł"), rows13[1].detail)
+eq("CP13 wiersze", rows13.map { nb($0.title) }, ["Najtańsza · 49 zł · postoje: 1", "Najszybsza · 68 zł · postoje: 1", "Inna droga"]); eq("CP13 co można otworzyć", rows13.map(\.variant), [0, 1, nil])
+eq("CP13 najtańsza", nb(rows13[0].detail), "4 h 06 min · przyjazd \(CarText.clock(cheap.arrival)) · 298 km")
+check("CP13 najszybsza", nb(rows13[1].detail).hasPrefix("3 h 48 min") && rows13.allSatisfy { !$0.detail.contains("\n") && $0.more == nil }, rows13[1].detail)
 eq("CP13 innej drogi nie ma", rows13[2].detail, "Innej sensownej drogi nie ma")
 let card = pl.variantRows(cheap, std, live: [:])
 eq("CP13 karta", card.map(\.title), ["Czas", "Ładowanie", "1. Tesla Supercharger Jabłonna", "Bateria na miejscu"])
@@ -249,17 +249,16 @@ let jam = plan(["traffic": ["state": "on"]])
 check("CP13 podpis HERE", pl.variantRows(jam.variants[1]!, std, live: [:])[0].detail.hasSuffix("Czasy z korkami © HERE"))
 check("CP13 świeża zajętość", pl.variantRows(cheap, std, live: [cheap.stops[0].id: ionity])[2].detail.hasSuffix("wolne 5 z 6"))
 check("CP13 zła odpowiedź", CarPlan.parse([:], std, pl, to: gdansk, now: now) == nil)
-eq("CP13 cena w euro", nb(pl.planRows(plan([:], eur), busy: false, error: nil, eur)[1].detail).contains("17 €"), true) // 67,77 / 4,1
+eq("CP13 cena w euro", nb(pl.planRows(plan([:], eur), busy: false, error: nil, eur)[1].title).contains("17 €"), true) // 67,77 / 4,1
 var many = cheap; many.trip!.trip.stops = Array(repeating: cheap.stops[0], count: 7)
 check("CP13 dużo postojów mieści się w szablonie", pl.variantRows(many, std, live: [:]).count == 9 && pl.variantRows(many, std, live: [:])[7].detail == "+2")
 var bez = cheap; bez.trip!.trip.stops = []
-eq("CP13 bez ładowań", [pl.variantRows(bez, std, live: [:])[1].detail, String(pl.planRows(CarPlan(variants: [bez, nil, nil]), busy: false, error: nil, std)[0].detail.split(separator: "\n")[1])],
-   ["Bez ładowania do mety", "postoje: 0 · na miejscu zostanie 15 %"])
+eq("CP13 bez ładowań", [pl.variantRows(bez, std, live: [:])[1].detail, pl.planRows(CarPlan(variants: [bez, nil, nil]), busy: false, error: nil, std)[0].title], ["Bez ładowania do mety", "Najtańsza · postoje: 0"])
 var nieznana = (planJson["variants"] as! [[String: Any]]); var ns = nieznana[1]["stops"] as! [[String: Any]]; ns[0]["priceKnown"] = false; nieznana[1]["stops"] = ns
 let nc = plan(["variants": nieznana])
-check("CP13 nieznana cena: szacunek planera", pl.planRows(nc, busy: false, error: nil, std)[0].detail.contains("\n~49") && nc.variants[0]!.trip!.trip.total!.hasPrefix("~49") && nc.variants[0]!.stops[0].cost!.hasPrefix("~49") && nc.variants[0]!.stops[0].price == nil)
+check("CP13 nieznana cena: szacunek planera", pl.planRows(nc, busy: false, error: nil, std)[0].title.contains(" · ~49") && nc.variants[0]!.trip!.trip.total!.hasPrefix("~49") && nc.variants[0]!.stops[0].cost!.hasPrefix("~49") && nc.variants[0]!.stops[0].price == nil)
 ns[0]["costNet"] = NSNull(); ns[0]["costGross"] = NSNull(); nieznana[1]["stops"] = ns; let bk = plan(["variants": nieznana])
-check("CP13 bez żadnej kwoty", pl.planRows(bk, busy: false, error: nil, std)[0].detail.contains("\nbrak ceny · ") && bk.variants[0]!.trip!.trip.total == nil && bk.variants[0]!.stops[0].cost == nil)
+check("CP13 bez żadnej kwoty", pl.planRows(bk, busy: false, error: nil, std)[0].title.contains(" · brak ceny · ") && bk.variants[0]!.trip!.trip.total == nil && bk.variants[0]!.stops[0].cost == nil)
 
 // ---------------- CP14: bateria na start i pytanie do planera ----------------
 typealias Bat = CarPlan.Battery
@@ -289,12 +288,12 @@ check("CP14 podatki", treq["maxPriceTax"] as? String == "mixed" && treq["maxPric
 func refuse(_ code: Int, _ e: String?) -> [String] { pl.planRows(nil, busy: false, error: CarPlan.problem(code: code, error: e, pl), std).map(\.detail) }
 eq("CP15 bez Premium bez słowa o zakupie", refuse(402, "Planowanie jest w Premium"), ["Niedostępne dla tego konta", "–", "–"])
 eq("CP15 niezalogowany", refuse(401, nil)[0], "Nie jesteś zalogowany"); eq("CP15 bez sieci", refuse(0, nil)[0], CarText("pl").s("noNet"))
-eq("CP15 awaria", nb(refuse(500, nil)[0]), "Nie udało się policzyć trasy.\nSpróbuj za chwilę."); eq("CP15 powód z serwera", refuse(400, "Rezerwa 0–50 %")[0], "Rezerwa 0–50 %")
+eq("CP15 awaria", nb(refuse(500, nil)[0]), "Nie udało się policzyć trasy."); eq("CP15 powód z serwera", refuse(400, "Rezerwa 0–50 %")[0], "Rezerwa 0–50 %")
 eq("CP15 liczenie", pl.planRows(p13, busy: true, error: nil, std).map(\.detail), Array(repeating: "liczę trasę…", count: 3))
 let co = "Z 62% na starcie zasięg to ok. 198 km (nawet do 2% baterii), a do mety jest 284 km – brakuje ok. 86 km.", rada = "W zasięgu nie ma żadnej ładowarki. Podnieś limit."
 let nie = plan(["variants": (planJson["variants"] as! [[String: Any]]).map { $0.merging(["ok": false, "error": co + " " + rada, "stops": [Any]()]) { $1 } }])
 let nr = pl.planRows(nie, busy: false, error: nil, std)
-eq("CP15 długa odmowa", nr.map(\.detail), [co + "\n" + rada, "–", "Innej sensownej drogi nie ma"]); check("CP15 nie do otwarcia", nr.allSatisfy { $0.variant == nil })
+eq("CP15 długa odmowa", nr.map(\.detail), [co, "–", "Innej sensownej drogi nie ma"]); eq("CP15 całe zdanie po stuknięciu", nr.map(\.more), [co + " " + rada, nil, nil]); check("CP15 nie do otwarcia", nr.allSatisfy { $0.variant == nil })
 eq("CP15 kropka po skrócie", CarText.split("Za stacją ul. Prosta 5 jest dziura."), "Za stacją ul. Prosta 5 jest dziura.")
 eq("CP15 zablokowany rodzaj", pl.planRows(plan(["lockedKinds": ["cheapest"], "variants": [(planJson["variants"] as! [[String: Any]])[0]]]), busy: false, error: nil, std)[0].detail, "Niedostępne dla tego konta")
 for l in CarStrings.languages where l != "pl" { // polskie słowo na obcym ekranie = zapomniane tłumaczenie

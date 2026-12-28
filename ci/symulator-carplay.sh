@@ -47,6 +47,7 @@ xcrun simctl io "$UDID" screenshot --display=external "$OUT/auto.png"; pokaz "$O
 
 # 4. Zdjęcia kolejnych ekranów. Najpierw trzeba otworzyć EV Planner na ekranie auta (stuknięcie w ikonę).
 xcrun simctl spawn "$UDID" defaults write $ID evp_car_lang pl
+xcrun simctl location "$UDID" clear; xcrun simctl location "$UDID" set 52.2297,21.0122 # podłączenie ekranu auta potrafi wrócić do San Francisco
 # ikona EV Planner leży 127 × 201 punktów od rogu okna „… – CarPlay” (sprawdzone na zdjęciu z 27.12, iOS 26.5)
 ROG=$(rog)
 echo "okno CarPlay: $ROG"
@@ -59,7 +60,7 @@ for sposob in klik systemowe klik; do
   if [ $sposob = klik ]; then "$KLIK" $X $Y; else skrypt "tell application \"System Events\" to tell process \"Simulator\" to click at {$X, $Y}"; fi
   sleep 10
 done
-co() { curl -s -G --data-urlencode "co=$1" "http://localhost:8123/rob" >/dev/null; sleep "${2:-4}"; }
+co() { curl -s -G --data-urlencode "co=$1" "http://localhost:8123/rob" >/dev/null; sleep "${2:-6}"; }
 foto() { xcrun simctl io "$UDID" screenshot --display=external "$OUT/$1.png"; pokaz "$OUT/$1.png" "$1"; }
 # bez aplikacji na ekranie auta: zdjęcie, próba uruchomienia na telefonie i dziennik systemu, żeby było wiadomo dlaczego
 if ! otwarta; then
@@ -90,7 +91,6 @@ if grep -q pokaz "$OUT/serwer.log"; then
   co karta; foto 15-karta
   co w-dol; co menu; co "stuknij Najtańsze" 6; foto 16-najtansze
   co w-dol; co menu; co "stuknij Filtry"; foto 17-filtry
-  co mapy 10; foto 18-mapy-apple; ekran 19-caly-ekran
 fi
 tail -40 "$OUT/serwer.log"; kill $SERWER
 

@@ -37,7 +37,7 @@ enum CarDemo {
         case "karta": ui.push(CarStationScreen(ui, 101, "Orlen Charge Marki", 52.325, 21.105, nil))
         case "jedz": (ui.demoTop as? CarVariantScreen)?.drive(maps: false)
         case "mapy": if let t = CarTripStore.running { ui.drive(t.route) }
-        case "malo": CarTripStore.reading(30, at: CarTrip.nowMs())
+        case "malo": CarTripStore.reading(19, at: CarTrip.nowMs())
         case "dane": ui.push(CarDataScreen(ui))
         default:
             let items = (ui.demoTop?.template as? CPListTemplate)?.sections.flatMap(\.items).compactMap { $0 as? CPListItem } ?? []

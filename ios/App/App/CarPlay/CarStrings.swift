@@ -1,7 +1,7 @@
 // EV Planner – CarPlay: teksty ekranu auta w 6 językach aplikacji.
 // Przeniesione z Android Auto 1.1.8 (android/…/res/values*/strings_auto.xml), żeby oba auta mówiły tak samo; zmiany robić w obu miejscach.
 // Różnice: noPermission, mineFull, login i planNoCar tylko stwierdzają fakt (Apple zabrania kazać sięgać po telefon),
-// a searching, details, noRecent, endTrip, dataSub, notGiven i linkOff brzmią inaczej niż tam albo są tylko dla CarPlay.
+// a searching, details, noRecent, endTrip, noneShort, dataSub, notGiven i linkOff brzmią inaczej niż tam albo są tylko dla CarPlay.
 // %1$@ = napis, %1$ld = liczba (wstawia je CarText.s).
 
 enum CarStrings {
@@ -30,7 +30,6 @@ enum CarStrings {
         "toPct": ["pl": "do %1$@", "en": "to %1$@", "uk": "до %1$@", "de": "bis %1$@", "fr": "jusqu’à %1$@", "nl": "tot %1$@"],
         "noMore": ["pl": "Bez ładowania do mety", "en": "No more charging before destination", "uk": "Без заряджання до фінішу", "de": "Kein Laden mehr bis zum Ziel", "fr": "Plus de recharge avant l’arrivée", "nl": "Niet meer laden tot de bestemming"],
         "arrival": ["pl": "przyjazd %1$@", "en": "arrival %1$@", "uk": "прибуття %1$@", "de": "Ankunft %1$@", "fr": "arrivée %1$@", "nl": "aankomst %1$@"],
-        "socLeft": ["pl": "na miejscu zostanie %1$@", "en": "%1$@ left on arrival", "uk": "на місці залишиться %1$@", "de": "%1$@ bei Ankunft", "fr": "%1$@ à l’arrivée", "nl": "%1$@ over bij aankomst"],
         "stale": ["pl": "dane sprzed %1$@", "en": "data from %1$@ ago", "uk": "дані %1$@ тому", "de": "Daten von vor %1$@", "fr": "données d’il y a %1$@", "nl": "gegevens van %1$@ geleden"],
         "free": ["pl": "wolne %1$ld z %2$ld", "en": "%1$ld of %2$ld free", "uk": "вільно %1$ld з %2$ld", "de": "%1$ld von %2$ld frei", "fr": "%1$ld sur %2$ld libres", "nl": "%1$ld van %2$ld vrij"],
         "allBusy": ["pl": "wszystkie zajęte", "en": "all busy", "uk": "усі зайняті", "de": "alle belegt", "fr": "toutes occupées", "nl": "alle bezet"],
@@ -151,6 +150,7 @@ enum CarStrings {
         "searching": ["pl": "Szukam ładowarek…", "en": "Looking for chargers…", "uk": "Шукаю зарядки…", "de": "Suche Ladestationen…", "fr": "Recherche de bornes…", "nl": "Laders zoeken…"],
         "details": ["pl": "Szczegóły", "en": "Details", "uk": "Деталі", "de": "Details", "fr": "Détails", "nl": "Details"],
         "noRecent": ["pl": "Brak ostatnich celów", "en": "No recent destinations", "uk": "Немає останніх цілей", "de": "Keine letzten Ziele", "fr": "Aucune destination récente", "nl": "Geen recente bestemmingen"],
-        "endTrip": ["pl": "Zakończ", "en": "End", "uk": "Завершити", "de": "Beenden", "fr": "Terminer", "nl": "Stoppen"],
+        "endTrip": ["pl": "Koniec", "en": "End", "uk": "Стоп", "de": "Ende", "fr": "Fin", "nl": "Stop"],
+        "noneShort": ["pl": "Brak ładowarek", "en": "No chargers", "uk": "Немає зарядок", "de": "Keine Stationen", "fr": "Aucune borne", "nl": "Geen laders"],
     ]
 }
