@@ -61,7 +61,17 @@ for sposob in klik systemowe klik; do
 done
 co() { curl -s -G --data-urlencode "co=$1" "http://localhost:8123/rob" >/dev/null; sleep "${2:-4}"; }
 foto() { xcrun simctl io "$UDID" screenshot --display=external "$OUT/$1.png"; pokaz "$OUT/$1.png" "$1"; }
-grep -q pokaz "$OUT/serwer.log" || { echo "aplikacja nie otworzyła się na ekranie auta"; ekran po-stuknieciu; }
+# bez aplikacji na ekranie auta: zdjęcie, próba uruchomienia na telefonie i dziennik systemu, żeby było wiadomo dlaczego
+if ! otwarta; then
+  echo "aplikacja nie otworzyła się na ekranie auta"; ekran po-stuknieciu
+  xcrun simctl spawn "$UDID" launchctl list | grep -i evplanner
+  "$KLIK" $(( X + 247 )) $(( Y - 92 )); sleep 5; ekran proba-ustawienia # czy stuka się w ogóle cokolwiek
+  xcrun simctl launch "$UDID" $ID; sleep 12; xcrun simctl io "$UDID" screenshot "$OUT/telefon.png"; pokaz "$OUT/telefon.png" telefon 900
+  xcrun simctl spawn "$UDID" launchctl list | grep -i evplanner
+  "$KLIK" $(( X - 74 )) $(( Y + 73 )); sleep 3; "$KLIK" $X $Y; sleep 12; ekran po-uruchomieniu-na-telefonie
+  xcrun simctl spawn "$UDID" log show --last 4m --style compact --predicate '(process == "App") OR ((process == "CarPlay" OR process == "SpringBoard") AND eventMessage CONTAINS "evplanner")' 2>/dev/null | grep -iE 'error|fault|exception|terminat|crash|scene|launch|evplanner' | cut -c1-400 | tail -80
+  ls -la ~/Library/Logs/DiagnosticReports/
+fi
 if grep -q pokaz "$OUT/serwer.log"; then
   foto 01-w-poblizu
   co menu; foto 02-menu
@@ -85,5 +95,5 @@ fi
 tail -40 "$OUT/serwer.log"; kill $SERWER
 
 # 5. Awarie aplikacji, jeśli były
-for f in ~/Library/Logs/DiagnosticReports/App*.ips; do [ -f "$f" ] && head -c 6000 "$f"; done
+for f in ~/Library/Logs/DiagnosticReports/{App,EV}*.ips; do [ -f "$f" ] && head -c 6000 "$f"; done
 exit 0
