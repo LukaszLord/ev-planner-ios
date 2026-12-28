@@ -207,5 +207,6 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
 }
 
 extension CPInformationItem {
-    convenience init(_ r: CarText.Row) { self.init(title: r.title, detail: r.detail) }
+    /// Twarda spacja przed kropką: przy zawijaniu kropka zostaje na końcu linijki, a nie na początku następnej.
+    convenience init(_ r: CarText.Row) { self.init(title: r.title, detail: r.detail.replacingOccurrences(of: " · ", with: "\u{A0}· ")) }
 }

@@ -17,7 +17,15 @@ enum CarPin {
     }
 
     /// Ikona wiersza listy w kolorze EV Planner: czytelna na ciemnym tle i na jasnym podświetleniu (bez koloru wychodziła czarna).
-    static func icon(_ name: String) -> UIImage? { UIImage(systemName: name)?.withTintColor(rgb(0x1FB5A6), renderingMode: .alwaysOriginal) }
+    /// Rysowana jako zwykły obrazek: samemu symbolowi CarPlay zabiera kolor (zdjęcie z 28.12). Stałe pole wyrównuje też napisy w wierszach.
+    static func icon(_ name: String) -> UIImage? {
+        let font = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
+        guard let i = UIImage(systemName: name, withConfiguration: font)?.withTintColor(rgb(0x1FB5A6), renderingMode: .alwaysOriginal) else { return nil }
+        let box = CGSize(width: 40, height: 40), k = min(1, 38 / max(i.size.width, i.size.height))
+        let w = i.size.width * k, h = i.size.height * k
+        return UIGraphicsImageRenderer(size: box).image { _ in i.draw(in: CGRect(x: (box.width - w) / 2, y: (box.height - h) / 2, width: w, height: h)) }
+            .withRenderingMode(.alwaysOriginal)
+    }
 
     /// Plakietka z napisem; wymiar podaje CarPlay (nie wolno go przekroczyć).
     static func pin(_ text: String, _ color: UIColor, _ size: CGSize) -> UIImage {

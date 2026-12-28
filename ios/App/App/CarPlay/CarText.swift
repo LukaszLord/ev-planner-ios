@@ -148,7 +148,7 @@ struct CarText {
     func stopLines(_ p: CarTrip.Stop, _ live: CarStation?) -> (String, String) {
         var charge: String?
         if let a = p.socIn, let b = p.socOut { charge = CarText.pct(a) + " → " + CarText.pct(b) }
-        return (CarText.join(p.km.map(km), charge, p.chargeMin.map(min)), CarText.join(p.cost, occupancy(p, live)))
+        return (CarText.join(p.km.map(km), charge), CarText.join(p.cost, occupancy(p, live), p.chargeMin.map(min))) // czas na końcu: gdyby się nie zmieścił
     }
 
     /// Karta jednej ładowarki; wiersz „Ładowanie 10 → 80 %” tylko wtedy, gdy znamy koszt. nil = stacji nie udało się pobrać.
@@ -164,21 +164,22 @@ struct CarText {
         return rows
     }
 
-    /// Listy ładowarek: dwie linijki pod nazwą stacji. fromPlace = kilometry liczone od znalezionego miejsca, nie od auta.
+    /// Listy ładowarek: dwie linijki pod nazwą stacji. Obok mapy mieści się ok. 25 znaków (zdjęcie z 28.12), więc cena i zajętość stoją pierwsze. fromPlace = kilometry liczone od znalezionego miejsca, nie od auta.
     func nearbyLines(_ x: CarStation, _ p: CarPrice, fromPlace: Bool = false) -> (String, String) {
         let d = fromPlace ? s("fromPlace", km(x.distanceKm)) : km(x.distanceKm)
-        return (CarText.join(d, kw(x), p.station(x).map { perKwh($0, p.sym) } ?? s("noPrice")),
-                CarText.join(x.shut ? hours(x.hours) : nil, occupancy(x)))
+        return (CarText.join(p.station(x).map { perKwh($0, p.sym) } ?? s("noPrice"), d),
+                CarText.join(x.shut ? hours(x.hours) : nil, occupancy(x), kw(x)))
     }
 
     /// Tytuł listy: „W pobliżu · 30 km · od 150 kW · wolne”.
     func listTitle(_ k: CarList.Kind, _ f: CarFilters, shownKm: Int) -> String {
-        let name: String
+        // samo „Najtańsze”: z „Najtańsze stacje” promień już się nie mieścił
+        let name: String, cheap = s("orderPrice").prefix(1).uppercased() + s("orderPrice").dropFirst()
         switch k {
         case .mine: return s("mine")
         case .place(let n, _, _): name = n
-        case .cheap: name = s("cheapest")
-        case .near: name = s(["price": "cheapest", "power": "strongest"][f.order] ?? "nearby")
+        case .cheap: name = cheap
+        case .near: name = f.order == "price" ? cheap : s(f.order == "power" ? "strongest" : "nearby")
         }
         return CarText.join(name, "\(shownKm) km", f.power > 0 ? s("fromKw", f.power) : nil, f.onlyFree ? s("onlyFreeShort") : nil)
     }

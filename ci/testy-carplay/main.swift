@@ -28,7 +28,7 @@ eq("CP01 wiersze", pl.nextRows(real, live: nil, now: real.at), [
     .init(title: "Meta", detail: "Gdańsk · 284 km · przyjazd \(CarText.clock(real.arrival!)) · 15 %")])
 eq("CP01 postoje", pl.stopsTitle(real), "Postoje · 112\u{A0}zł")
 let sl = pl.stopLines(real.ahead[0], nil)
-eq("CP01 postój", sl.0, "65 km · 20 % → 67 % · 22 min"); eq("CP01 postój 2", sl.1, "112\u{A0}zł · wolne 2 z 2 (wg planu)")
+eq("CP01 postój", sl.0, "65 km · 20 % → 67 %"); eq("CP01 postój 2", nb(sl.1), "112 zł · wolne 2 z 2 (wg planu) · 22 min")
 check("CP01 bez pozycji", real.lat == nil && real.lon == nil)
 
 // ---------------- CP02: jazda z dwoma postojami ----------------
@@ -88,9 +88,9 @@ func station(_ id: Int, _ name: String, _ free: Int, _ known: Int, _ price: Doub
 }
 let ionity = station(1, "Ionity Stryków", 5, 6, 2.79), std = CarPrice()
 let (l1, l2) = pl.nearbyLines(ionity, std)
-eq("CP06 cena", l1, "2,4 km · 150 kW · 2,79 zł/kWh")
-eq("CP06 zajętość tylko DC", l2, "wolne 5 z 6")
-eq("CP06 od miejsca", pl.nearbyLines(ionity, std, fromPlace: true).0, "2,4 km od celu · 150 kW · 2,79 zł/kWh")
+eq("CP06 cena", l1, "2,79 zł/kWh · 2,4 km"); check("CP06 cena mieści się obok mapy", l1.count <= 25, l1)
+eq("CP06 zajętość tylko DC", l2, "wolne 5 z 6 · 150 kW")
+eq("CP06 od miejsca", pl.nearbyLines(ionity, std, fromPlace: true).0, "2,79 zł/kWh · 2,4 km od celu")
 eq("CP06 pinezka", pl.pin(ionity, std), "2,79")
 eq("CP06 karta", pl.stationRows(ionity, std).map(\.detail), ["2,79 zł/kWh · 150 kW", "140 zł · 31 min", "wolne 5 z 6", "2,4 km · Stryków"])
 eq("CP06 karta bez danych", pl.stationRows(nil, std).map(\.title), ["Brak danych o tej ładowarce"])
@@ -108,7 +108,7 @@ eq("CP06 lista bez wyłączonych i zniknionych", CarStation.usable(states.map(\.
 eq("CP06 najwyżej 12", CarStation.usable((1...30).map { station($0, "a", 1, 1, nil) }, max: 12).count, 12)
 let fresh = ionity.withOccupancy(of: station(1, "Inna", 0, 6, 9.99))
 check("CP06 odświeżenie zmienia samą zajętość", fresh.free == 0 && fresh.name == "Ionity Stryków" && fresh.priceGross == 2.79)
-eq("CP06 brak ceny", pl.nearbyLines(states[2].0, std).0, "2,4 km · 150 kW · brak ceny")
+eq("CP06 brak ceny", pl.nearbyLines(states[2].0, std).0, "brak ceny · 2,4 km")
 eq("CP06 pinezka bez ceny", pl.pin(states[2].0, std), "150 kW")
 check("CP06 zła odpowiedź serwera", CarStation.parseList(Data("<html>".utf8)) == nil && CarStation.parseList(Data("[]".utf8))?.isEmpty == true)
 t = trip([green])
@@ -152,7 +152,7 @@ for l in CarStrings.languages { // każdy ekran w każdym języku: żadnego goł
     for s in states { all.append(x.occupancy(s.0)) }
     for a in all { check("CP08 \(l)", !a.contains("%1") && !a.contains("%2") && !a.contains("(null)") && CarStrings.all[a] == nil || a == "min", a) }
 }
-eq("CP08 angielski", CarText("en").nearbyLines(ionity, std).0, "2.4 km · 150 kW · 2.79 zł/kWh")
+eq("CP08 angielski", CarText("en").nearbyLines(ionity, std).0, "2.79 zł/kWh · 2.4 km")
 eq("CP08 godzina", CarText.clock(0, zone: TimeZone(identifier: "Europe/Warsaw")!), "01:00")
 // klucze w kodzie: każdy użyty istnieje, a każdy istniejący jest gdzieś użyty
 let dir = "../../ios/App/App/CarPlay/"
@@ -172,7 +172,7 @@ for z in ["", "x", "7|0|distance|true|1", "||||"] { eq("CP09 zły zapis", CarFil
 eq("CP09 nieznane wartości = domyślne", CarFilters("33|77|cena|true").key, "30|0|distance|true")
 eq("CP09 tytuł", pl.listTitle(.near, CarFilters(), shownKm: 30), "W pobliżu · 30 km")
 eq("CP09 tytuł z filtrami", pl.listTitle(.near, CarFilters("50|150|power|true"), shownKm: 100), "Najmocniejsze · 100 km · od 150 kW · wolne")
-eq("CP09 najtańsze", pl.listTitle(.cheap, CarFilters("20|0|power|false"), shownKm: 20), "Najtańsze stacje · 20 km")
+eq("CP09 najtańsze", pl.listTitle(.cheap, CarFilters("20|0|power|false"), shownKm: 20), "Najtańsze · 20 km")
 eq("CP09 moje bez promienia", pl.listTitle(.mine, CarFilters("20|150|price|true"), shownKm: 20), "Moje stacje")
 eq("CP09 miejsce", pl.listTitle(.place("Radzymin", 1, 2), CarFilters(), shownKm: 30), "Radzymin · 30 km")
 eq("CP09 nazwy", CarFilters.powers.map(pl.powerName) + CarFilters.orders.map(pl.orderName),
@@ -211,7 +211,7 @@ eq("CP11 nieaktualne godziny nic nie mówią", hoursText(mon.merging(["changesAt
 check("CP11 bez godzin", pl.hours(nil) == nil && !ionity.shut)
 check("CP11 zamknięta = szara i nie jest wolna", withHours(mon).shut && withHours(mon).state == .unknown && CarStation.usable([withHours(mon)], max: 12, onlyFree: true).isEmpty
     && CarStation.usable([withHours(mon)], max: 12).count == 1)
-eq("CP11 zamknięta na liście", pl.nearbyLines(withHours(mon), std).1, "zamknięte do pon. 06:00 · wolne 2 z 2")
+eq("CP11 zamknięta na liście", pl.nearbyLines(withHours(mon), std).1, "zamknięte do pon. 06:00 · wolne 2 z 2 · 150 kW")
 check("CP11 daty serwera", CarStation.date("2026-12-27T22:00:00+01:00") == CarStation.date("2026-12-27T21:00:00Z") && CarStation.date("2026-12-27T21:00:00.1234567+00:00") != nil
     && CarStation.date("jutro") == nil && CarStation.date(nil) == nil)
 func plug(_ t: String, _ c: String, _ f: Int, _ k: Int) -> [String: Any] { ["type": t, "current": c, "free": f, "known": k] }
@@ -243,11 +243,11 @@ check("CP13 najszybsza", nb(rows13[1].detail).hasPrefix("3 h 48 min") && rows13.
 eq("CP13 innej drogi nie ma", rows13[2].detail, "Innej sensownej drogi nie ma")
 let card = pl.variantRows(cheap, std, live: [:])
 eq("CP13 karta", card.map(\.title), ["Czas", "Ładowanie", "1. Tesla Supercharger Jabłonna", "Bateria na miejscu"])
-eq("CP13 ładowanie", nb(card[1].detail), "49 zł · 18 min"); check("CP13 postój", nb(card[2].detail).hasPrefix("18 km · 55 % → 81 % · 18 min · 49 zł"), card[2].detail)
+eq("CP13 ładowanie", nb(card[1].detail), "49 zł · 18 min"); check("CP13 postój", nb(card[2].detail).hasPrefix("18 km · 55 % → 81 % · 49 zł · wolne"), card[2].detail)
 eq("CP13 bateria na mecie", card[3].detail, "15 %"); check("CP13 bez korków bez podpisu", !card[0].detail.contains("HERE"))
 let jam = plan(["traffic": ["state": "on"]])
 check("CP13 podpis HERE", pl.variantRows(jam.variants[1]!, std, live: [:])[0].detail.hasSuffix("Czasy z korkami © HERE"))
-check("CP13 świeża zajętość", pl.variantRows(cheap, std, live: [cheap.stops[0].id: ionity])[2].detail.hasSuffix("wolne 5 z 6"))
+check("CP13 świeża zajętość", pl.variantRows(cheap, std, live: [cheap.stops[0].id: ionity])[2].detail.contains("wolne 5 z 6 · "))
 check("CP13 zła odpowiedź", CarPlan.parse([:], std, pl, to: gdansk, now: now) == nil)
 eq("CP13 cena w euro", nb(pl.planRows(plan([:], eur), busy: false, error: nil, eur)[1].title).contains("17 €"), true) // 67,77 / 4,1
 var many = cheap; many.trip!.trip.stops = Array(repeating: cheap.stops[0], count: 7)
