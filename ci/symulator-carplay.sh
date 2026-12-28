@@ -12,7 +12,7 @@ pokaz() {
   sips -s format jpeg -s formatOptions 70 -Z "${3:-1200}" "$1" --out "$OUT/$2.jpg" >/dev/null
   echo "ZDJECIE $2"; base64 -b 3000 -i "$OUT/$2.jpg"; echo "KONIEC $2"
 }
-ekran() { screencapture -x "$OUT/$1.png"; pokaz "$OUT/$1.png" "$1" 1600; }
+ekran() { screencapture -x -C "$OUT/$1.png"; pokaz "$OUT/$1.png" "$1" 1600; }
 # osascript potrafi czekać bez końca na zgodę systemu, dlatego z limitem czasu
 skrypt() { perl -e 'alarm 20; exec @ARGV' osascript -e "$1" 2>&1; }
 
@@ -46,7 +46,15 @@ xcrun simctl spawn "$UDID" defaults write $ID evp_car_lang pl
 # ikona EV Planner leży 127 × 201 punktów od rogu okna „… – CarPlay” (sprawdzone na zdjęciu z 27.12, iOS 26.5)
 ROG=$(skrypt 'tell application "System Events" to tell process "Simulator" to get position of (first window whose name contains "CarPlay")' | tr -d ' ')
 echo "okno CarPlay: $ROG"
-"$KLIK" $(( ${ROG%,*} + 127 )) $(( ${ROG#*,} + 201 )); sleep 10
+X=$(( ${ROG%,*} + 127 )); Y=$(( ${ROG#*,} + 201 ))
+otwarta() { grep -q pokaz "$OUT/serwer.log"; }
+# kolejne sposoby stuknięcia, aż aplikacja się odezwie (maszyny GitHuba różnie traktują zgodę na sterowanie myszą)
+for sposob in klik systemowe klik; do
+  otwarta && break
+  echo "stuknięcie: $sposob $X $Y"
+  if [ $sposob = klik ]; then "$KLIK" $X $Y; else skrypt "tell application \"System Events\" to tell process \"Simulator\" to click at {$X, $Y}"; fi
+  sleep 10
+done
 co() { curl -s -G --data-urlencode "co=$1" "http://localhost:8123/rob" >/dev/null; sleep "${2:-4}"; }
 foto() { xcrun simctl io "$UDID" screenshot --display=external "$OUT/$1.png"; pokaz "$OUT/$1.png" "$1"; }
 grep -q pokaz "$OUT/serwer.log" || { echo "aplikacja nie otworzyła się na ekranie auta"; ekran po-stuknieciu; }
