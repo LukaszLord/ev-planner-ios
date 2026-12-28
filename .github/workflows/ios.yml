@@ -42,7 +42,7 @@ jobs:
         working-directory: ci/testy-carplay
         run: |
           P=../../ios/App/App/CarPlay
-          swiftc main.swift $P/CarStrings.swift $P/CarTrip.swift $P/CarStation.swift $P/CarList.swift $P/CarText.swift $P/CarPlan.swift -o "$RUNNER_TEMP/testy"
+          swiftc main.swift $P/CarStrings.swift $P/CarTrip.swift $P/CarStation.swift $P/CarList.swift $P/CarText.swift $P/CarPlan.swift $P/CarOptions.swift $P/CarBattery.swift $P/CarVoice.swift $P/CarLink.swift -o "$RUNNER_TEMP/testy"
           "$RUNNER_TEMP/testy"
       # always(): przy błędzie testów i tak chcemy wiedzieć, czy reszta się kompiluje (jedno uruchomienie zamiast dwóch)
       - name: Budowa na symulator

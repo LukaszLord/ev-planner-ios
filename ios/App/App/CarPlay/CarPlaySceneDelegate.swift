@@ -3,10 +3,12 @@
 //   Menu    – Trasa, Wyznacz trasę, Najtańsze, Moje stacje, Szukaj miejsca, Filtry (CarMenuScreens),
 //   Filtry  – promień, moc, tylko wolne, kolejność (CarMenuScreens),
 //   Trasa   – następny postój, bateria, ładowanie, wolne miejsca, meta; „Postoje” otwiera ich mapę (CarTripScreens),
-//   Wyznacz trasę – cel, bateria i trzy warianty, karta wariantu z „Jedź” (CarPlanScreens),
+//   Wyznacz trasę – cel, bateria na start i na mecie, trzy warianty, karta wariantu z „Jedź” (CarPlanScreens), „Więcej opcji” (CarOptionScreens),
+//   Dane z auta – co wiemy o baterii i skąd (CarOptionScreens),
 //   Karta   – cena, koszt 10 → 80 %, wolne miejsca, dojazd; „Jedź” i „Zapisz” (CarStationScreen).
 // Czego Apple nie pozwala w tej kategorii: własna mapa z linią trasy (tylko aplikacje nawigacyjne), meta na mapie
 // (tylko ładowarki) i więcej niż 12 pinezek naraz.
+// Jazdę trasą z auta liczy w tle i mówi o niej CarDrive. Samo auto przez CarPlay nie poda nam baterii.
 // iOS pokaże aplikację w aucie dopiero, gdy Apple przyzna uprawnienie com.apple.developer.carplay-charging
 // (App/EVPlannerCarPlay.entitlements).
 
@@ -17,6 +19,8 @@ import MapKit
 final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     private var ui: CarUI?
     private var timer: Timer?
+    /// Czy telefon jest połączony z CarPlay (dla planera w telefonie: „Wyślij do auta”).
+    private(set) static var connected = false { didSet { NotificationCenter.default.post(name: CarTripStore.linkChanged, object: nil) } }
 
     func templateApplicationScene(_ s: CPTemplateApplicationScene, didConnect c: CPInterfaceController) {
         ui = CarUI(c, s)
@@ -25,6 +29,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         if let ui { CarDemo.start(ui) }
         #endif
         NotificationCenter.default.addObserver(self, selector: #selector(tripChanged), name: CarTripStore.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(tripSent), name: CarTripStore.sent, object: nil)
+        CarDrive.shared.check() // trasa z auta mogła trwać, zanim iOS zamknął aplikację
+        CarPlaySceneDelegate.connected = true
         timer = Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
     }
 
@@ -33,6 +40,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         NotificationCenter.default.removeObserver(self)
         ui?.place.stop()
         ui = nil
+        CarPlaySceneDelegate.connected = false
     }
 
     // GPS i zapytania tylko wtedy, gdy EV Planner jest na ekranie auta
@@ -40,6 +48,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     func sceneDidEnterBackground(_ scene: UIScene) { ui?.visible(false) }
 
     @objc private func tripChanged() { ui?.tripChanged() }
+    @objc private func tripSent() { ui?.openTrip() }
     @objc private func tick() { ui?.tick() }
 }
 
@@ -73,7 +82,6 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
         super.init()
         c.delegate = self
         place.moved = { [weak self] in
-            if let l = self?.place.fresh?.coordinate { CarTripStore.moved(l.latitude, l.longitude) }
             (self?.screens.first as? CarNearbyScreen)?.moved()
             (self?.top as? CarNearbyScreen)?.moved()
         }
@@ -134,14 +142,12 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
 
     func visible(_ on: Bool) {
         onScreen = on
-        if on { place.start(); tick() } else { place.stop() }
+        if on { place.start(); CarDrive.shared.check(); tick() } else { place.stop() }
     }
 
     /// Co minutę: wiek danych, zajętość, kilometry; jazda mogła też wygasnąć (12 h ciszy).
     func tick() {
         guard onScreen else { return }
-        // auto stojące w miejscu nie zgłasza ruchu: bez tego trasa wyznaczona w aucie wyglądałaby na nieaktualną
-        if CarTripStore.running?.own == true { Task { if let l = await place.current()?.coordinate { CarTripStore.moved(l.latitude, l.longitude) } } }
         tripChanged()
         top?.refresh()
     }

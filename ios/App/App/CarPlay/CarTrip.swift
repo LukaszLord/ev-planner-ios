@@ -18,6 +18,8 @@ struct CarTrip: Codable {
         var cost: String?, price: String?        // „99 zł”, „2,19 zł/kWh”
         var free: Int?, all: Int?                // wolne / wszystkie w chwili liczenia planu
         var done = false, here = false           // już za nami / auto właśnie tu stoi
+        // tylko trasa z auta (CarBattery): moc, prąd zmienny, od kiedy auto przy niej stoi (ms od 1970)
+        var kw: Double?, ac = false, since: Double?
     }
 
     var at = 0.0                    // kiedy policzone (ms od 1970)
@@ -31,6 +33,8 @@ struct CarTrip: Codable {
     var arrivalSoc: Double?, soc: Double?
     var socLive = false             // bateria odczytana z auta
     var stops: [Stop] = []
+    // tylko trasa z auta (CarBattery): skąd bateria i kiedy odczytana, „nie przekraczaj”, czy brakuje zapasu, ładowarka z przypomnieniem o grzaniu
+    var socSrc: String?, socAt = 0.0, cap: Int?, low = false, heatId: Int?
 
     /// Po tylu ms bez wieści od strony piszemy „dane sprzed X min”.
     static let staleMs = 3 * 60_000.0
@@ -74,6 +78,9 @@ struct CarTrip: Codable {
 
     /// Postoje jeszcze przed autem (ten, na którym auto stoi, też się liczy).
     var ahead: [Stop] { stops.filter { !$0.done } }
+
+    /// Przypomnienie „Włącz grzanie baterii” dla najbliższej ładowarki.
+    var heat: Bool { ahead.first.map { $0.id > 0 && !$0.here && $0.id == heatId } ?? false }
 
     /// Punkty dla nawigacji: postoje, które jeszcze czekają (bez tego, na którym auto stoi), i meta.
     var route: [[Double]] {

@@ -7,6 +7,12 @@ import Foundation
 enum CarTripStore {
     /// Znak do ekranu auta: przyszły nowe dane.
     static let changed = Notification.Name("EvCarTripChanged")
+    /// Przyszła trasa z planera w telefonie: ekran auta sam otwiera „Trasę”.
+    static let sent = Notification.Name("EvCarTripSent")
+    /// Telefon połączył się z CarPlay albo rozłączył (CarPlaySceneDelegate.connected).
+    static let linkChanged = Notification.Name("EvCarLinkChanged")
+    /// Cała trasa z planera to setki kB (linia drogi przez pół Europy).
+    static let maxRouteChars = 4_000_000
     /// Dłuższych danych nie przyjmujemy (trasa ma najwyżej kilkanaście postojów, ok. 10 kB) – jak w Android Auto.
     static let maxChars = 200_000
     private static var d: UserDefaults { .standard }
@@ -28,20 +34,48 @@ enum CarTripStore {
 
     private static var own: CarOwnTrip? = d.data(forKey: "evp_car_own").flatMap { try? JSONDecoder().decode(CarOwnTrip.self, from: $0) }
     private static var ownSaved = Date.distantPast
+    private static var battery = CarBattery(own)
+    /// Która to trasa, odkąd działa aplikacja (nowa trasa = głos zaczyna od początku, zob. CarVoice).
+    private(set) static var trips = 0
+    /// Trasa z auta, także właśnie zakończona na mecie.
+    static var last: CarTrip? { own?.trip }
+    /// Auto z konta, dla którego policzono trasę.
+    static var carKey: String? { running?.own == true ? own?.bat?.carKey : nil }
 
     /// Początek jazdy wariantem z CarPlan.
     static func startOwn(_ t: CarOwnTrip) {
         var x = t
         x.trip.at = CarTrip.nowMs()
         x.trip.arrival = x.trip.at + (x.trip.arrival ?? x.trip.at) - t.trip.at // kierowca mógł chwilę czytać warianty
+        battery = CarBattery(x); trips += 1
         keep(x, now: true)
         NotificationCenter.default.post(name: changed, object: nil)
     }
-    /// Nowa pozycja auta: ile do postojów i mety, które postoje już za autem, koniec na mecie.
-    static func moved(_ lat: Double, _ lon: Double) {
-        guard var x = own, x.trip.running(CarTrip.nowMs()), x.advance(lat, lon, now: CarTrip.nowMs()) else { return }
+    /// „Wyślij do auta” z planera w telefonie; false = złe dane.
+    static func startSent(_ json: String) -> Bool {
+        guard json.utf8.count <= maxRouteChars, let t = CarPlan.sent(json, price, CarText(lang), now: CarTrip.nowMs()) else { return false }
+        startOwn(t)
+        NotificationCenter.default.post(name: sent, object: nil)
+        return true
+    }
+    /// Nowa pozycja auta: ile do postojów i mety, które postoje już za autem, bateria, koniec na mecie.
+    static func moved(_ lat: Double, _ lon: Double, kmh: Double?) {
+        let now = CarTrip.nowMs()
+        guard var x = own, x.trip.running(now) else { return }
+        let went = x.advance(lat, lon, now: now), used = battery.moved(&x, lat, lon, speed: kmh, now: now)
         keep(x, now: !x.trip.active)
+        if went || used { NotificationCenter.default.post(name: changed, object: nil) }
+    }
+    /// Odczyt baterii z „Połącz auto”; at = kiedy auto go podało (ms od 1970).
+    static func reading(_ soc: Double, at: Double) {
+        guard var x = own, battery.reading(&x, soc, at: at, now: CarTrip.nowMs()) else { return }
+        keep(x, now: true)
         NotificationCenter.default.post(name: changed, object: nil)
+    }
+    /// Rady o baterii do powiedzenia teraz: grzanie przed ładowarką i brak zapasu (zwykle żadna).
+    static func advice(_ x: CarText) -> [String] {
+        guard let o = own, o.trip.active else { return [] }
+        return [battery.heat(o, x), battery.warn(o, x, now: CarTrip.nowMs())].compactMap { $0 }
     }
     /// „Zakończ” na ekranie auta.
     static func endOwn() {
@@ -75,6 +109,11 @@ enum CarTripStore {
     static var lang: String? {
         get { d.string(forKey: "evp_car_lang") }
         set { d.set(newValue, forKey: "evp_car_lang") }
+    }
+    /// Głos w jeździe trasą z auta (przełącznik na ekranie „Trasa”).
+    static var voice: Bool {
+        get { !d.bool(forKey: "evp_car_quiet") }
+        set { d.set(!newValue, forKey: "evp_car_quiet") }
     }
     /// Filtry „W pobliżu” ustawiane w aucie; osobne od filtrów mapy w aplikacji.
     static var filters: CarFilters {

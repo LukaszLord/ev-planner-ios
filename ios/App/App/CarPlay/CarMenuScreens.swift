@@ -30,6 +30,7 @@ final class CarMenuScreen: CarScreen {
             ui.push(CarSearchScreen(ui) { [weak ui] p in if let ui { ui.push(CarNearbyScreen(ui, .place(p.name, p.lat, p.lon))) } })
         }) }
         a.append(item("filters", "filtersSub", "slider.horizontal.3") { $0.push(CarFilterScreen($0)) })
+        a.append(item("data", "dataSub", "battery.75") { $0.push(CarDataScreen($0)) })
         list.updateSections([CPListSection(items: a)])
     }
 

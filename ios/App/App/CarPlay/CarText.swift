@@ -97,6 +97,7 @@ struct CarText {
     /// „Trasa”: następny postój, a gdy ładowań już nie ma – meta. Tytułem ekranu jest nazwa miejsca.
     /// Meta ma własny wiersz, bo na mapie postojów nie wolno jej pokazać (Apple: tylko ładowarki).
     func nextTitle(_ t: CarTrip) -> String { t.ahead.first?.name ?? t.to ?? s("dest") }
+    /// Rady w jeździe trasą z auta mają własne wiersze, tuż pod baterią.
     func nextRows(_ t: CarTrip, live: CarStation?, now: Double) -> [Row] {
         let old = t.staleMinutes(now)
         let stale = old == 0 ? nil : s("stale", min(Double(old)))
@@ -104,17 +105,42 @@ struct CarText {
         let end = CarText.join(t.left.map(km), t.arrival.map { s("arrival", CarText.clock($0)) })
         guard let n = t.ahead.first else {
             return [Row(title: s("dest"), detail: CarText.join(end, stale)),
-                    Row(title: s("socThere"), detail: CarText.join(CarText.pct(t.arrivalSoc), soc)),
-                    Row(title: s("charging"), detail: s("noMore"))]
+                    Row(title: s("socThere"), detail: CarText.join(CarText.pct(t.arrivalSoc), soc, source(t, now)))]
+                + advice(t) + [Row(title: s("charging"), detail: s("noMore"))]
         }
         let place = n.here ? s("here") : CarText.join(n.km.map { s("in", km($0)) }, n.min.map(min))
         var rows = [Row(title: s("next"), detail: CarText.join(place, stale)),
-                    Row(title: s("socThere"), detail: CarText.join(CarText.pct(n.socIn), soc)),
+                    Row(title: s("socThere"), detail: CarText.join(CarText.pct(n.socIn), soc, source(t, now)))]
+            + advice(t) + [
                     Row(title: s("charging"), detail: CarText.join(n.socOut.map { s("toPct", CarText.pct($0)) }, n.chargeMin.map(min), n.cost, n.price)),
                     Row(title: s("occupancy"), detail: occupancy(n, live))]
         let dest = CarText.join(t.to, end, t.arrivalSoc.map { CarText.pct($0) })
         if !dest.isEmpty { rows.append(Row(title: s("dest"), detail: dest)) }
         return rows
+    }
+
+    /// Skąd jest procent baterii; nil = jazda z telefonu albo nie znamy baterii.
+    func source(_ t: CarTrip, _ now: Double) -> String? {
+        guard t.own, t.soc != nil, let src = t.socSrc else { return nil }
+        let age = now - t.socAt
+        if src == CarBattery.est || age > CarBattery.maxMs { return s("est") }
+        return CarText.join(s("fromLink"), age >= 120_000 ? ago(t.socAt, now) : nil)
+    }
+    /// „12 min temu”
+    func ago(_ at: Double, _ now: Double) -> String { s("ago", min(Swift.max(1, (now - at) / 60_000))) }
+
+    private func advice(_ t: CarTrip) -> [Row] {
+        guard t.own else { return [] }
+        let slow = t.cap.map { s("cap", $0) } ?? (t.low ? s("low") : nil)
+        return [slow, t.heat ? s("heat") : nil].compactMap { $0 }.map { Row(title: $0, detail: "") }
+    }
+
+    /// „Dane z auta”: co wiemy o baterii i skąd. why = klucz zdania, dlaczego „Połącz auto” nie daje procentu; nil = jeszcze pytamy.
+    func dataRows(_ t: CarTrip?, soc: Double?, readAt: Double, why: String?, now: Double) -> [Row] {
+        var r = [Row(title: s("batteryAa"), detail: s("notGiven")),
+                 Row(title: s("batteryLink"), detail: soc.map { CarText.join(CarText.pct($0), ago(readAt, now)) } ?? why.map { s($0) } ?? "…")]
+        if let t, let now0 = t.soc { r.append(Row(title: s("trip"), detail: CarText.join(s("socNow", CarText.pct(now0)), source(t, now) ?? (t.socLive ? s("fromCar") : nil)))) }
+        return r
     }
 
     /// „Postoje”: tytuł „Postoje · 170 zł” i dwie linijki pod nazwą każdego postoju.

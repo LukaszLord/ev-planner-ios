@@ -47,24 +47,28 @@ xcrun simctl spawn "$UDID" defaults write $ID evp_car_lang pl
 ROG=$(skrypt 'tell application "System Events" to tell process "Simulator" to get position of (first window whose name contains "CarPlay")' | tr -d ' ')
 echo "okno CarPlay: $ROG"
 "$KLIK" $(( ${ROG%,*} + 127 )) $(( ${ROG#*,} + 201 )); sleep 10
-co() { curl -s "http://localhost:8123/rob?co=$1" >/dev/null; sleep "${2:-4}"; }
+co() { curl -s -G --data-urlencode "co=$1" "http://localhost:8123/rob" >/dev/null; sleep "${2:-4}"; }
 foto() { xcrun simctl io "$UDID" screenshot --display=external "$OUT/$1.png"; pokaz "$OUT/$1.png" "$1"; }
 grep -q pokaz "$OUT/serwer.log" || { echo "aplikacja nie otworzyła się na ekranie auta"; ekran po-stuknieciu; }
 if grep -q pokaz "$OUT/serwer.log"; then
   foto 01-w-poblizu
   co menu; foto 02-menu
-  co "wiersz%201"; foto 03-cel
-  co "wiersz%200" 6; foto 04-warianty          # iOS 26: bez wiersza „Szukaj miejsca”
-  co "wiersz%200"; foto 05-bateria; co wstecz
-  co "wiersz%201"; foto 05-wariant
-  co postoje-wariantu; foto 06-postoje-wariantu; co wstecz
-  co jedz 6; foto 07-trasa
-  co postoje; foto 08-postoje
-  co w-dol; foto 09-w-poblizu-w-jezdzie
-  co karta; foto 10-karta
-  co w-dol; co menu; co "wiersz%202" 6; foto 11-najtansze
-  co w-dol; co menu; co "wiersz%204"; foto 12-filtry
-  co mapy 10; foto 13-mapy-apple; ekran 14-caly-ekran
+  co "stuknij Wyznacz trasę"; foto 03-cel
+  co pierwszy 6; foto 04-warianty          # iOS 26: bez wiersza „Szukaj miejsca”
+  co "stuknij Bateria na start"; foto 05-bateria; co wstecz 6
+  co "stuknij Więcej opcji"; foto 06-wiecej-opcji
+  co "stuknij Przyczepa"; foto 07-przyczepa; co wstecz; co wstecz 6
+  co "stuknij Najtańsza"; foto 08-wariant
+  co postoje-wariantu; foto 09-postoje-wariantu; co wstecz
+  co jedz 6; foto 10-trasa
+  co malo; foto 11-trasa-za-malo-baterii
+  co dane; foto 12-dane-z-auta; co wstecz
+  co postoje; foto 13-postoje
+  co w-dol; foto 14-w-poblizu-w-jezdzie
+  co karta; foto 15-karta
+  co w-dol; co menu; co "stuknij Najtańsze" 6; foto 16-najtansze
+  co w-dol; co menu; co "stuknij Filtry"; foto 17-filtry
+  co mapy 10; foto 18-mapy-apple; ekran 19-caly-ekran
 fi
 tail -40 "$OUT/serwer.log"; kill $SERWER
 

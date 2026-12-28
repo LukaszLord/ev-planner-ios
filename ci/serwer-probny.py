@@ -80,7 +80,18 @@ class Serwer(BaseHTTPRequestHandler):
             l = [dict(s, distanceKm=km(lat, lon, s['lat'], s['lon'])) for s in STACJE]
             l = [s for s in l if (s['favorite'] if 'favorites' in u.path else s['distanceKm'] <= float(q['radiusKm']))]
             return self.oddaj(sorted(l, key=lambda s: s['distanceKm']))
-        self.oddaj({'/api/me': WZOR['me'], '/api/me/car-link': {'link': None}}.get(u.path, []))
+        self.oddaj({'/api/me': WZOR['me'], '/api/me/car-link': {'link': None, 'available': True}}.get(u.path, []))
+
+    def do_PUT(self):
+        """Zapis ustawień z ekranu auta: przykładowe konto je zapamiętuje."""
+        o = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))))
+        print(self.command, self.path, flush=True)
+        if self.path == '/api/me/settings':
+            WZOR['me']['settings'].update(o)
+        else:
+            for a in WZOR['me']['settings']['vehicles']:
+                a.update(o)
+        self.oddaj({})
 
     def do_POST(self):
         self.rfile.read(int(self.headers.get('Content-Length', 0)))

@@ -24,10 +24,27 @@ final class CarTripScreen: CarScreen {
     /// Po końcu jazdy zostaje „W pobliżu”.
     func tripChanged() { if CarTripStore.running == nil { ui?.home() } else { show() } }
 
+    private var loud: Bool?
+    /// Przy trasie z auta u góry ekranu: głos włącz / wycisz i „Dane z auta”.
+    private func corner(_ own: Bool) {
+        let now = own ? CarTripStore.voice : nil
+        guard now != loud else { return }
+        loud = now
+        guard let now, let sound = UIImage(systemName: now ? "speaker.wave.2.fill" : "speaker.slash.fill"), let battery = UIImage(systemName: "battery.75") else {
+            info.trailingNavigationBarButtons = []
+            return
+        }
+        info.trailingNavigationBarButtons = [
+            CPBarButton(image: sound) { [weak self] _ in CarTripStore.voice = !now; self?.corner(true) },
+            CPBarButton(image: battery) { [weak ui] _ in if let ui { ui.push(CarDataScreen(ui)) } }
+        ]
+    }
+
     private func show() {
         guard let ui, let t = CarTripStore.running else { return }
         let n = t.ahead.first, new = ui.text.nextRows(t, live: n.flatMap { ui.live[$0.id] }, now: CarTrip.nowMs())
         info.title = ui.text.nextTitle(t)
+        corner(t.own)
         if new != rows { rows = new; info.items = new.map { CPInformationItem($0) } }
         // przyciski zmieniamy tylko wtedy, gdy prowadzą gdzie indziej: podmiana w chwili stuknięcia gubi stuknięcie
         let route = t.route, key = "\(route),\(n != nil),\(t.own)"

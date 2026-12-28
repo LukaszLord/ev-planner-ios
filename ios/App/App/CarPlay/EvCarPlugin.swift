@@ -11,8 +11,33 @@ class EvCarPlugin: CAPPlugin, CAPBridgedPlugin {
     let jsName = "EvCar"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "setTrip", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setApp", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setApp", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "carState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sendRoute", returnType: CAPPluginReturnPromise)
     ]
+
+    override func load() {
+        NotificationCenter.default.addObserver(self, selector: #selector(linkChanged), name: CarTripStore.linkChanged, object: nil)
+        Task { @MainActor in CarDrive.shared.check() } // trasa z auta mogła trwać, zanim iOS zamknął aplikację
+    }
+    @objc private func linkChanged() { Task { @MainActor in self.notifyListeners("carState", data: ["connected": CarPlaySceneDelegate.connected]) } }
+
+    /// { connected } – czy telefon jest połączony z CarPlay; każda zmiana przychodzi zdarzeniem „carState”.
+    @objc func carState(_ call: CAPPluginCall) { Task { @MainActor in call.resolve(["connected": CarPlaySceneDelegate.connected]) } }
+
+    /// „Wyślij do auta” z planera: sendRoute({ json }), opis pól w CarPlan.sent. Trasa trafia na ekran auta, a Mapy Apple otwierają się
+    /// z postojami. Wynik { maps }: czy mapy się otworzyły; trasa na ekranie auta i tak jest.
+    @objc func sendRoute(_ call: CAPPluginCall) {
+        let json = call.getString("json") ?? ""
+        Task { @MainActor in
+            guard CarTripStore.startSent(json) else { call.reject("json"); return }
+            CarDrive.shared.askNotifications()
+            var whole = false
+            if #available(iOS 18.4, *) { whole = true }
+            guard let u = CarTrip.mapsUrl(CarTripStore.running?.route ?? [], whole: whole).flatMap(URL.init) else { call.resolve(["maps": false]); return }
+            UIApplication.shared.open(u) { call.resolve(["maps": $0]) }
+        }
+    }
 
     @objc func setTrip(_ call: CAPPluginCall) {
         if let j = call.getString("json"), CarTripStore.save(j) { call.resolve() } else { call.reject("json") }

@@ -1,6 +1,7 @@
 // EV Planner – testy treści ekranu auta (CarPlay) bez auta i bez telefonu: dane jazdy, zajętość, ceny, napisy.
 // Uruchamia je .github/workflows/ios.yml (zadanie symulator). Na Macu ręcznie, z folderu ci/testy-carplay:
-//   P=../../ios/App/App/CarPlay; swiftc main.swift $P/CarStrings.swift $P/CarTrip.swift $P/CarStation.swift $P/CarList.swift $P/CarText.swift $P/CarPlan.swift -o /tmp/t && /tmp/t
+//   P=../../ios/App/App/CarPlay; swiftc main.swift $P/CarStrings.swift $P/CarTrip.swift $P/CarStation.swift $P/CarList.swift $P/CarText.swift $P/CarPlan.swift $P/CarOptions.swift $P/CarBattery.swift $P/CarVoice.swift $P/CarLink.swift -o /tmp/t && /tmp/t
+// bateria-live.json i wyslij-do-auta.json: prawdziwe przebiegi jazdy i trasa ze strony, te same pliki co w Android Auto.
 // jazda-ze-strony.json to prawdziwy zapis z live.js (ten sam plik, na którym sprawdzany jest Android Auto).
 
 import Foundation
@@ -256,7 +257,9 @@ eq("CP13 bez ładowań", [pl.variantRows(bez, std, live: [:])[1].detail, String(
    ["Bez ładowania do mety", "postoje: 0 · na miejscu zostanie 15 %"])
 var nieznana = (planJson["variants"] as! [[String: Any]]); var ns = nieznana[1]["stops"] as! [[String: Any]]; ns[0]["priceKnown"] = false; nieznana[1]["stops"] = ns
 let nc = plan(["variants": nieznana])
-check("CP13 nieznana cena", pl.planRows(nc, busy: false, error: nil, std)[0].detail.contains("\nbrak ceny · ") && nc.variants[0]!.trip!.trip.total == nil && nc.variants[0]!.stops[0].cost == nil)
+check("CP13 nieznana cena: szacunek planera", pl.planRows(nc, busy: false, error: nil, std)[0].detail.contains("\n~49") && nc.variants[0]!.trip!.trip.total!.hasPrefix("~49") && nc.variants[0]!.stops[0].cost!.hasPrefix("~49") && nc.variants[0]!.stops[0].price == nil)
+ns[0]["costNet"] = NSNull(); ns[0]["costGross"] = NSNull(); nieznana[1]["stops"] = ns; let bk = plan(["variants": nieznana])
+check("CP13 bez żadnej kwoty", pl.planRows(bk, busy: false, error: nil, std)[0].detail.contains("\nbrak ceny · ") && bk.variants[0]!.trip!.trip.total == nil && bk.variants[0]!.stops[0].cost == nil)
 
 // ---------------- CP14: bateria na start i pytanie do planera ----------------
 typealias Bat = CarPlan.Battery
@@ -269,7 +272,7 @@ eq("CP14 stary odczyt", CarPlan.battery(me, link: link(47, 181), now: now), Bat(
 eq("CP14 rozłączone auto", CarPlan.battery(me, link: link(47, 10, "expired"), now: now), Bat(soc: 62, live: false))
 eq("CP14 bez niczego", CarPlan.battery([:], link: ["link": NSNull()], now: now), Bat(soc: 80, live: false))
 eq("CP14 plus i minus", [62, 65, 98, 100, 3].map { Bat(soc: $0, live: true).changed(up: true).soc } + [62, 65, 7, 5].map { Bat(soc: $0, live: true).changed(up: false).soc }, [65, 70, 100, 100, 5, 60, 60, 5, 5])
-eq("CP14 napis", [pl.batteryLine(nil), pl.batteryLine(Bat(soc: 47, live: true)), pl.batteryLine(Bat(soc: 62, live: false))], ["…", "47 % (z auta) · stuknij, aby zmienić", "62 % · stuknij, aby zmienić"])
+eq("CP14 napis", [pl.batteryLine(nil), pl.batteryLine(Bat(soc: 47, live: true)), pl.batteryLine(Bat(soc: 62, live: false))], ["…", "47 % (z auta)", "62 % · stuknij, aby zmienić"])
 let req = CarJson.object(json(CarPlan.request(me, std, lat: 52.23, lon: 21.01, to: gdansk, soc: 62)))!
 for (k, v) in ["startSoc": 62, "targetSoc": 20, "reserveSoc": 12, "maxChargeSoc": 90, "highwaySpeedKmh": 120, "consumptionAdjustPercent": 3, "minKw": 100, "maxPricePerKwh": 2.8,
                "fromLat": 52.23, "fromLon": 21.01, "toLat": 54.352, "toLon": 18.6466] { eq("CP14 \(k)", CarJson.num(req, k), v) }
@@ -338,6 +341,177 @@ maps.stops[0].here = false; maps.stops[0].done = true; eq("CP17 postój za autem
 check("CP17 kolejność postojów", CarTrip.mapsUrl([[1, 2], [3, 4], [5, 6]], whole: true)!.contains("destination=5.000000,6.000000&waypoint=1.000000,2.000000&waypoint=3.000000,4.000000&"))
 check("CP17 bez celu", CarTrip.mapsUrl([], whole: true) == nil && trip([green], ["toLat": NSNull()]).route.count == 1)
 check("CP17 adres jest poprawny", URL(string: CarTrip.mapsUrl([[1, 2], [3, 4]], whole: true)!) != nil)
+
+// ---------------- CP18: bateria w jeździe – te same liczby, rady i zdania co w telefonie (bateria-live.json, js/live.js) ----------------
+let kmDeg = 1 / 111.195
+let s7: [String: Any] = ["reserveSoc": 10, "topKmh": 120, "carKey": "s7", "speedCurve": [[20, 16], [40, 14.5], [60, 15], [80, 16.8], [90, 18.2], [100, 20.2], [110, 22.5], [120, 25], [130, 27.8], [140, 31]]]
+/// Prosta droga 400 km na północ z jednym postojem na 180. kilometrze (18 → 85 %), start z 80 %, meta 20 %.
+func prostaDroga(_ e: [String: Any], minTemp: Double? = nil, _ zmien: (inout CarTrip.Stop) -> Void = { _ in }) -> CarOwnTrip {
+    var p = CarTrip.Stop(); p.id = 5; p.name = "Alfa"; p.lat = 50 + 180 * kmDeg; p.lon = 19; p.km = 180; p.min = 120; p.socIn = 18; p.socOut = 85; p.chargeMin = 20
+    zmien(&p)
+    var t = CarTrip(); t.at = now; t.active = true; t.own = true; t.to = "Meta"; t.toLat = 50 + 400 * kmDeg; t.toLon = 19; t.left = 400; t.arrivalSoc = 20; t.stops = [p]
+    var o = CarOwnTrip(trip: t, road: stride(from: 0.0, through: 400, by: 2).map { [50 + $0 * kmDeg, 19] }, along: [180], drive: [120], km: 400, driving: 270)
+    o.prepare(start: 80, CarEnergy(e, minTemp: minTemp))
+    return o
+}
+var zdan = 0, grzan = 0
+for run in CarJson.object(try! String(contentsOfFile: "bateria-live.json", encoding: .utf8))!["runs"] as! [[String: Any]] {
+    var o = prostaDroga(s7.merging(["car": "byd sealion 7"]) { $1 }, minTemp: 5) { $0.kw = 150 }, b = CarBattery(o)
+    for (i, x) in (run["steps"] as! [[String: Any]]).enumerated() {
+        let at = CarJson.num(x, "at")!, gdzie = "CP18 \(run["name"]!) krok \(i)"
+        var mowi: String?, grzej: String?
+        if x["leave"] != nil {
+            o.trip.stops[0].here = true; _ = b.moved(&o, 0, 0, speed: nil, now: at - 20 * 60_000)
+            o.trip.stops[0].here = false; _ = b.moved(&o, 0, 0, speed: nil, now: at)
+        } else if let v = CarJson.num(x, "soc") { check(gdzie, b.reading(&o, v, at: at, now: at)) } else {
+            o.pos += CarJson.num(x, "km")!; _ = b.moved(&o, 0, 0, speed: CarJson.num(x, "kmh"), now: at)
+            grzej = b.heat(o, pl); mowi = b.warn(o, pl, now: at)
+        }
+        let f = b.forecast(o)!, zle = CarBattery.risky(f, o.bat!)
+        let mam = [o.trip.soc!, f.soc, f.riskSoc, zle ? 1 : 0, Double(zle ? b.cap(o, f) ?? 0 : 0)], ma = (x["want"] as! [NSNumber]).map(\.doubleValue)
+        check(gdzie, zip(mam, ma).allSatisfy { abs($0 - $1) < 0.01 }, "jest \(mam), ma być \(ma)")
+        eq(gdzie, mowi, (x["say"] as! [String]).first); eq(gdzie, grzej, CarJson.str(x, "heat"))
+        if mowi != nil { zdan += 1 }; if grzej != nil { grzan += 1 }
+    }
+}
+check("CP18 zdania padły", zdan > 20 && grzan == 5, "\(zdan) \(grzan)")
+
+// ---------------- CP19: przypadki baterii w jeździe (jak AA72, AA73, AA77) ----------------
+/// Jazda jak w telefonie: pozycja → kilometry → bateria, z własnym zegarem.
+struct Jazda {
+    var o: CarOwnTrip, b: CarBattery, t = now
+    init(_ o: CarOwnTrip) { self.o = o; b = CarBattery(o) }
+    mutating func gps(_ lat: Double, _ lon: Double, _ kmh: Double?) { _ = o.advance(lat, lon, now: t); _ = b.moved(&o, lat, lon, speed: kmh, now: t) }
+    mutating func km(_ od: Double, _ doKm: Double, _ kmh: Double) { for k in stride(from: od, through: doKm, by: 1) { t += 3_600_000 / max(kmh, 20); gps(50 + k * kmDeg, 19, kmh) } }
+    mutating func min(_ m: Double) { t += m * 60_000 }
+    mutating func grzej() -> String? { b.heat(o, pl) }
+    mutating func czyta(_ v: Double, _ at: Double) -> Bool { b.reading(&o, v, at: at, now: t) }
+    var soc: Double { o.trip.soc! }
+}
+func blisko(_ n: String, _ a: Double, _ b: Double, _ d: Double) { check(n, abs(a - b) <= d, "jest \(a), ma być \(b)") }
+var j = Jazda(prostaDroga(s7))
+func wiersze() -> [CarText.Row] { pl.nextRows(j.o.trip, live: nil, now: j.t) }
+eq("CP19 na starcie", wiersze()[1].detail, "18 % · teraz 80 % · wyliczona z jazdy")
+j.km(0, 60, 110); eq("CP19 po 60 km", wiersze()[1].detail, "18 % · teraz 59 % · wyliczona z jazdy")
+j.km(61, 120, 150); check("CP19 rada pod baterią", j.o.trip.cap != nil && wiersze()[2].title.hasPrefix("Nie przekraczaj ") && wiersze()[3].title == "Ładowanie", wiersze())
+check("CP19 odczyt", j.czyta(50, j.t)); eq("CP19 źródło", wiersze()[1].detail.components(separatedBy: " · ").dropFirst().joined(separator: " · "), "teraz 50 % · z „Połącz auto”")
+check("CP19 50 % wystarczy", j.o.trip.cap == nil && !j.o.trip.low); j.min(5); check("CP19 wiek odczytu", wiersze()[1].detail.hasSuffix("z „Połącz auto” · 5 min temu"), wiersze()[1].detail)
+check("CP19 starszy odczyt przepada", !j.czyta(90, j.t - 10 * 60_000) && j.soc == 50)
+check("CP19 za stary odczyt", !j.czyta(90, j.t - 21 * 60_000)); j.min(20); check("CP19 po 20 min znowu wyliczona", wiersze()[1].detail.hasSuffix("wyliczona z jazdy"))
+eq("CP19 zapis i odczyt", try! JSONDecoder().decode(CarOwnTrip.self, from: JSONEncoder().encode(j.o)).bat?.carKey, "s7")
+// dojazd, postój 20 minut, odjazd: bateria z planu
+let alfa = 50 + 180 * kmDeg
+j = Jazda(prostaDroga(s7)); j.km(0, 180, 100); blisko("CP19 dojazd", j.soc, 18, 0.5)
+j.gps(alfa, 19, 0); j.min(20); j.gps(alfa, 19, 0); j.km(181, 190, 100)
+check("CP19 po ładowaniu", j.o.trip.ahead.isEmpty); blisko("CP19 po ładowaniu", j.soc, 85 - 10 * 65 / 220, 0.5); blisko("CP19 na mecie", j.o.trip.arrivalSoc!, 20, 0.6)
+// po postoju pierwsza pozycja jest już 10 km dalej, a auto podało baterię na ładowarce
+j = Jazda(prostaDroga(s7)); j.km(0, 180, 100); j.gps(alfa, 19, 0); j.min(20); _ = j.czyta(70, j.t); j.min(6); j.km(190, 191, 100)
+check("CP19 postój za autem", j.o.trip.stops[0].done); blisko("CP19 z auta 70, a nie 85 z planu", j.soc, 67, 1)
+// minięta bez postoju: nikt nie dolicza prądu, na mecie zabraknie
+j = Jazda(prostaDroga(s7)); j.km(0, 200, 100); blisko("CP19 minięta", j.soc, 12, 1); check("CP19 minięta, za mało na metę", j.o.trip.ahead.isEmpty && j.o.trip.arrivalSoc == 0 && j.o.trip.low)
+eq("CP19 rada przy mecie", wiersze()[2].title, j.o.trip.cap == nil ? "Za mało zapasu, zwolnij" : "Nie przekraczaj \(j.o.trip.cap!) km/h")
+// objazd liczy się raz, a stojący telefon poza drogą nie zużywa baterii
+j = Jazda(prostaDroga(s7)); j.km(0, 20, 100); var bylo = j.soc; let bok = kmDeg / cos(50.2 * .pi / 180), dwadziescia = 50 + 20 * kmDeg
+for i in 1...10 { j.min(1); j.gps(dwadziescia, 19 + Double(i) * bok, 60) }
+blisko("CP19 objazd", j.soc, bylo - 3.44, 0.3); bylo = j.soc
+for i in 0..<300 { j.min(1); j.gps(dwadziescia + Double(i % 2) * 0.00005, 19 + 10 * bok, 1) }
+blisko("CP19 stoi", j.soc, bylo, 0.01)
+// 40 km bez GPS: zużycie jak w planie, bez dopłaty za prędkość z ostatniej chwili
+j = Jazda(prostaDroga(s7)); j.km(0, 20, 150); bylo = j.soc; j.min(25); j.gps(50 + 60 * kmDeg, 19, 150); blisko("CP19 dziura w GPS", j.soc, bylo - 40 * 62 / 180, 0.2)
+j = Jazda(prostaDroga([:])); j.km(0, 60, 150); blisko("CP19 strona bez danych o aucie", j.soc, 80 - 60 * 62 / 180, 0.5)
+// grzanie baterii: auto, temperatura, kW, prąd zmienny, czy pada
+let grzanie: [(String?, Double?, Double, Bool, Bool)] = [("BYD Sealion 7", 10, 50, false, true), ("BYD Sealion 7", -5, 150, false, true), ("BYD Sealion 7", 11, 150, false, false), ("Tesla Model 3", 0, 150, false, false),
+                                                        ("BYD Sealion 7", 0, 49, false, false), ("BYD Sealion 7", 0, 150, true, false), (nil, 0, 150, false, false), ("BYD Sealion 7", nil, 150, false, false)]
+for (auto, temp, kw, ac, pada) in grzanie {
+    j = Jazda(prostaDroga(s7.merging(auto.map { ["car": $0] } ?? [:]) { $1 }, minTemp: temp) { $0.kw = kw; $0.ac = ac })
+    var mowi: [String] = [], widac: [Int] = []
+    for k in 0...180 { j.km(Double(k), Double(k), 90); if let x = j.grzej() { mowi.append(x) }; if j.o.trip.heat { widac.append(k) } }
+    eq("CP19 grzanie \(auto ?? "-") \(temp ?? 99) \(kw)", mowi, pada ? ["Za pół godziny ładowanie. Włącz grzanie baterii."] : [])
+    eq("CP19 grzanie na ekranie", widac, pada ? Array(135..<180) : [])
+}
+j = Jazda(prostaDroga(s7.merging(["car": "BYD Seal"]) { $1 }, minTemp: 3) { $0.kw = 200 }); j.o.pos = 153; j.b = CarBattery(j.o); j.gps(50 + 155 * kmDeg, 19, 90)
+eq("CP19 krótki odcinek", [j.grzej(), j.grzej()], ["Za 15 minut ładowanie. Włącz grzanie baterii.", nil]); eq("CP19 wiersz grzania", wiersze()[2].title, "Włącz grzanie baterii")
+
+// ---------------- CP20: „Wyślij do auta” z telefonu i cała jazda głosem (jak AA61–AA66) ----------------
+let zTelefonu = try! String(contentsOfFile: "wyslij-do-auta.json", encoding: .utf8)
+let wyslana = CarPlan.sent(zTelefonu, std, pl, now: now)!
+check("CP20 prawdziwe dane strony", wyslana.trip.own && wyslana.trip.to == "Gdańsk" && wyslana.trip.stops.map(\.id) == [103] && wyslana.bat != nil && wyslana.trip.soc == 35)
+blisko("CP20 wyjazd teraz", (wyslana.trip.arrival! - now) / 60_000, 226, 0.01)
+check("CP20 złe dane", CarPlan.sent("{}", std, pl, now: now) == nil && CarPlan.sent("x", std, pl, now: now) == nil)
+var zla = CarJson.object(zTelefonu)!; zla["variant"] = ["ok": false, "error": "nie"]; check("CP20 wariant nie do przejechania", CarPlan.sent(json(zla), std, pl, now: now) == nil)
+j = Jazda(prostaDroga(s7)); var glos = CarVoice(), mowa: [String] = []
+func powiedz(_ kmh: Double?, trasa: Int = 1) { mowa += glos.at(j.o.trip, trip: trasa, pl, kmh: kmh, now: j.t) }
+powiedz(nil); eq("CP20 start", mowa, ["Pierwsze ładowanie: Alfa, za 180 km. Przyjazd z około 18 procent."])
+var sprawdz: [Double] = []
+for k in stride(from: 1.0, through: 179.5, by: 0.5) { j.t += 18_000; j.gps(50 + k * kmDeg, 19, 100); powiedz(100); if glos.toCheck(j.o.trip) != nil { sprawdz.append(k) } }
+eq("CP20 przed ładowarką", Array(mowa.dropFirst()), ["Za 5 kilometrów ładowanie: Alfa. Ładuj do 85 procent.", "Za kilometr zjazd na ładowarkę Alfa."]); check("CP20 zajętość raz", sprawdz.count == 1 && sprawdz[0] >= 174 && sprawdz[0] < 176, sprawdz)
+j.gps(alfa, 19, 90); powiedz(90); j.t += 16_000; powiedz(90); eq("CP20 przejazd obok", mowa.count, 3)
+powiedz(0); eq("CP20 dopiero stanęło", mowa.count, 3); j.t += 16_000; j.gps(alfa, 19, 0); powiedz(0); eq("CP20 na miejscu", mowa.last, "Jesteś przy ładowarce Alfa. Ładuj do 85 procent, około 20 minut.")
+j.min(19); powiedz(0); eq("CP20 ładuje się", mowa.count, 4); j.min(2); powiedz(0); powiedz(0); eq("CP20 gotowe", mowa.last, "Bateria jest naładowana do około 85 procent, możesz jechać dalej."); eq("CP20 raz", mowa.count, 5)
+j.km(181, 400, 110); powiedz(20); check("CP20 meta", !j.o.trip.active && mowa.count == 6 && mowa.last!.hasPrefix("Jesteś na miejscu. Bateria około "), mowa); powiedz(0); eq("CP20 meta raz", mowa.count, 6)
+j = Jazda(prostaDroga(s7)); powiedz(nil, trasa: 2); eq("CP20 nowa trasa od początku", mowa.count, 7)
+check("CP20 jazda z telefonu bez naszego głosu", glos.at(real, trip: 3, pl, kmh: 50, now: now).isEmpty && glos.toCheck(real) == nil)
+let cel = j.o.trip.stops[0]
+func klopot(_ m: [String: Any]) -> String? { CarVoice.trouble(cel, CarStation.parseList(try! JSONSerialization.data(withJSONObject: [["id": 5, "name": "Alfa", "lat": 1, "lon": 1, "maxPowerKw": 100].merging(m) { $1 }]))!.first, pl) }
+eq("CP20 zajęta", klopot(["watch": ["free": 0, "known": 2, "all": 2, "down": 0]]), "Twoja ładowarka Alfa jest zajęta."); eq("CP20 wolna", klopot(["watch": ["free": 1, "known": 2, "all": 2, "down": 0]]), nil)
+eq("CP20 nie działa", klopot(["watch": ["free": 0, "known": 2, "all": 2, "down": 2]]), "Twoja ładowarka Alfa nie działa."); eq("CP20 stary odczyt niczego nie dowodzi", klopot(["watch": ["free": 0, "known": 2, "all": 2, "down": 0], "freeOldHours": 90]), nil)
+check("CP20 nieznana stacja", CarVoice.trouble(cel, nil, pl) == nil)
+
+// ---------------- CP21: bateria na mecie i „Więcej opcji” (jak AA78–AA80) ----------------
+eq("CP21 wartości", CarOptions.Num.allCases.map { pl.number($0, me) }, ["min. 20 %", "12 %", "90 %", "120 km/h"]); eq("CP21 puste konto", CarOptions.Num.allCases.map { $0.of([:]) }, [15, 10, 100, 130])
+eq("CP21 granice", [CarOptions.Num.goal.step(80, up: true), CarOptions.Num.goal.step(5, up: false), CarOptions.Num.reserve.step(5, up: false), CarOptions.Num.reserve.step(3, up: true), CarOptions.Num.speed.step(120, up: false)], [80, 5, 3, 5, 115])
+eq("CP21 przyczepa", pl.number(.speed, me, maxKmh: 80), "120 km/h (z przyczepą 80 km/h)"); eq("CP21 przyciski", CarOptions.Num.allCases.map(pl.unit), ["%", "%", "%", "km/h"])
+eq("CP21 wiersz opcji", [pl.optionsLine(nil), pl.optionsLine(me), pl.optionsLine([:])], ["…", "Bagażnik dachowy · Przyczepa · Omijaj: drogi płatne", "bagażnik, przyczepa, omijanie, prędkość"])
+var zmiany = CarOptions(), widac = zmiany.set(me, "targetSoc", 30.0); widac = zmiany.set(widac, "avoidFerries", true); widac = zmiany.setLoad(widac, roof: false, trailer: "caravan")
+eq("CP21 widać od razu", [pl.number(.goal, widac), pl.optionsLine(widac), pl.trailerName(CarOptions.trailer(widac))], ["min. 30 %", "Przyczepa · Omijaj: drogi płatne, promy", "kempingowa"])
+let pytanie = CarPlan.request(widac, std, lat: 1, lon: 2, to: gdansk, soc: 80)
+check("CP21 pytanie do planera", pytanie["trailer"] as? String == "caravan" && !CarJson.flag(pytanie, "roofBox") && CarJson.num(pytanie, "targetSoc") == 30 && CarJson.flag(pytanie, "avoidFerries"))
+let bezPrzyczepy = zmiany.setLoad(widac, roof: false, trailer: nil); check("CP21 bez przyczepy", CarPlan.request(bezPrzyczepy, std, lat: 1, lon: 2, to: gdansk, soc: 80)["trailer"] == nil)
+_ = zmiany.setLoad(widac, roof: false, trailer: "caravan")
+/// Serwer na niby: odpowiedzi według adresu i zapis tego, o co pytano.
+@MainActor final class Atrapa {
+    var odp: [String: (Int, [String: Any]?)] = [:], pytania: [(String, String, [String: Any]?)] = []
+    func ile(_ p: String) -> Int { pytania.filter { $0.0 == p }.count }
+    func ask(_ p: String, _ m: String, _ b: [String: Any]?) async -> (code: Int, json: [String: Any]?) { pytania.append((p, m, b)); let o = odp[p] ?? (0, nil); return (o.0, o.1) }
+}
+let serwer = Atrapa()
+var wTelefonie = me, ust = me["settings"] as! [String: Any], pla = ust["planner"] as! [String: Any]; pla["highwaySpeedKmh"] = 110; ust["planner"] = pla; wTelefonie["settings"] = ust // telefon w międzyczasie zmienił prędkość
+let kluczAuta = CarJson.str(ust, "activeVehicle")!, garaz = "/api/me/garage/" + kluczAuta.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+serwer.odp = ["/api/me": (200, wTelefonie), "/api/me/settings": (204, nil), garaz: (204, nil)]
+let poZapisie = await zmiany.save(serwer.ask)
+check("CP21 zapis", poZapisie != nil && serwer.pytania.map(\.1) == ["GET", "PUT", "PUT"], serwer.pytania.map(\.0))
+let zapisane = serwer.pytania[1].2!["planner"] as! [String: Any]
+check("CP21 reszta ustawień zostaje", serwer.pytania[1].2!.count == 1 && CarJson.num(zapisane, "targetSoc") == 30 && CarJson.num(zapisane, "highwaySpeedKmh") == 110 && (zapisane["operators"] as! [Any]).count == 2, zapisane)
+eq("CP21 zapis przy aucie", json(serwer.pytania[2].2!).contains("\"trailer\":\"caravan\""), true); check("CP21 przyczepa null", { var z = CarOptions(); _ = z.setLoad(me, roof: true, trailer: nil); return !z.isEmpty }())
+serwer.odp["/api/me/settings"] = (0, nil); let nieudany = await zmiany.save(serwer.ask); check("CP21 zapis się nie udał", nieudany == nil)
+serwer.odp["/api/me"] = (200, ["guest": true]); let gosc = await zmiany.save(serwer.ask); check("CP21 gość nic nie zapisuje", gosc == nil)
+let dwa: [String: Any] = ["settings": ["vehicle": ["id": "b"], "activeVehicle": "a", "vehicles": [["id": "a", "key": "a", "load": ["roof": true]], ["id": "b", "key": "b"]]]]
+check("CP21 auto jak na serwerze", !CarOptions.roof(dwa)); var bezListy = CarOptions(); eq("CP21 konto bez listy aut", CarOptions.trailer(bezListy.setLoad(["settings": ["vehicle": ["id": "b"]]], roof: false, trailer: "cargo")), "cargo")
+let e21 = CarPlan.energy(me, request: ["highwaySpeedKmh": 130, "reserveSoc": 12], ["adjust": ["maxSpeedKmh": 80], "vehicle": ["name": "BYD Sealion 7"], "speedCurve": [[20, 16], [40, 15]]])
+let en = CarEnergy(e21); check("CP21 dane baterii", en.top == 80 && en.reserve == 12 && en.car == "BYD Sealion 7" && en.carKey == kluczAuta && en.curve?.count == 2)
+check("CP21 bateria z planu w trasie", cheap.trip!.bat!.legs.count == cheap.stops.count + 1 && cheap.trip!.trip.soc != nil)
+
+// ---------------- CP22: „Połącz auto” w jeździe i na start (jak AA74, AA86, AA87) ----------------
+func odczyt(_ soc: Double, _ at: Double, _ auto: String) -> (Int, [String: Any]?) {
+    (200, ["available": true, "carKey": auto, "driveAskMinutes": 15, "link": ["provider": "smartcar", "status": "active", "soc": soc, "readAt": ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: at / 1000))]])
+}
+let adres = "/api/me/car-link", odswiez = "/api/me/car-link/refresh"
+var polaczone = CarLink(serwer.ask), teraz = now; serwer.pytania = []; serwer.odp = [adres: odczyt(74, now, "s7")]
+var r22 = await polaczone.tick(trip: 1, key: "s7", now: teraz); eq("CP22 odczyt", r22?.soc, 74); r22 = await polaczone.tick(trip: 1, key: "s7", now: teraz + 5000); check("CP22 raz na minutę", r22 == nil && serwer.ile(adres) == 1 && serwer.ile(odswiez) == 0)
+serwer.odp = [adres: odczyt(74, now - 40 * 60_000, "s7"), odswiez: odczyt(66, now + 5000, "s7")]
+for _ in 0..<10 { teraz += 61_000; r22 = await polaczone.tick(trip: 1, key: "s7", now: teraz) }
+eq("CP22 jedna prośba o nowy odczyt", [serwer.ile(adres), serwer.ile(odswiez)], [11, 1]); for _ in 0..<6 { teraz += 61_000; _ = await polaczone.tick(trip: 1, key: "s7", now: teraz) }; eq("CP22 następna po 15 minutach", serwer.ile(odswiez), 2)
+serwer.odp = [adres: odczyt(33, teraz, "inne")]; r22 = await polaczone.tick(trip: 2, key: "s7", now: teraz); check("CP22 inne auto z konta", r22 == nil && polaczone.why == "linkOther" && polaczone.soc == nil)
+let n22 = serwer.ile(adres); for _ in 0..<9 { teraz += 61_000; _ = await polaczone.tick(trip: 2, key: "s7", now: teraz) }; eq("CP22 niepołączone: rzadko", serwer.ile(adres), n22); teraz += 61_000; _ = await polaczone.tick(trip: 2, key: "s7", now: teraz); eq("CP22 po 10 minutach znowu", serwer.ile(adres), n22 + 1)
+eq("CP22 powody", [CarLink.why(401, nil, nil), CarLink.why(0, nil, nil), CarLink.why(200, ["link": NSNull()], nil), CarLink.why(200, odczyt(1, now, "a").1, "b"), CarLink.why(200, odczyt(1, now, "a").1, "a")], ["login", "noNet", "linkOff", "linkOther", "linkNone"])
+serwer.odp = [adres: odczyt(80, now - 60 * 60_000, "s7"), odswiez: odczyt(37, now, "s7")]; serwer.pytania = []
+var start22 = await CarLink.fresh(serwer.ask, now: now); eq("CP22 na start świeży odczyt", CarPlan.battery(me, link: start22, now: now), Bat(soc: 37, live: true)); eq("CP22 prośba", serwer.pytania.map(\.1), ["GET", "POST"])
+serwer.odp[odswiez] = (429, nil); start22 = await CarLink.fresh(serwer.ask, now: now); eq("CP22 auto milczy: poprzedni odczyt", CarPlan.battery(me, link: start22, now: now), Bat(soc: 80, live: true))
+serwer.odp = [adres: odczyt(55, now - 60_000, "s7")]; serwer.pytania = []; _ = await CarLink.fresh(serwer.ask, now: now); eq("CP22 świeżego nie ponawiamy", serwer.pytania.count, 1)
+await polaczone.look(key: nil, now: now); eq("CP22 Dane z auta", pl.dataRows(j.o.trip, soc: polaczone.soc, readAt: polaczone.readAt, why: polaczone.why, now: now).map(\.detail), ["Apple jej nie udostępnia", "55 % · 1 min temu", "teraz 80 % · wyliczona z jazdy"])
+eq("CP22 Dane z auta bez połączenia", pl.dataRows(nil, soc: nil, readAt: 0, why: "linkOff", now: now).map(\.detail), ["Apple jej nie udostępnia", "na koncie nie ma połączonego auta"]); eq("CP22 jeszcze pytamy", pl.dataRows(nil, soc: nil, readAt: 0, why: nil, now: now)[1].detail, "…")
+for l in CarStrings.languages where l != "pl" { for k in ["avCap", "avLow", "avHeat", "heat", "low", "est", "optSub", "notGiven", "goalUnsaved"] { check("CP22 \(l) \(k)", CarText(l).s(k) != pl.s(k)) } }
+for l in CarStrings.languages { for k in CarStrings.all.keys where k != "tripSub" { check("CP22 \(l) \(k) nie każe sięgać po telefon", !["phone", "telefon", "телефон", "téléphone", "handy"].contains { CarText(l).s(k).lowercased().contains($0) }, CarText(l).s(k)) } }
 
 print("Testy CarPlay: \(ok) dobrze, \(bad) źle")
 exit(bad == 0 ? 0 : 1)

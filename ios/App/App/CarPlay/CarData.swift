@@ -48,11 +48,11 @@ enum CarApi {
         return code == 200 ? d.flatMap(CarSpot.parseList) : nil
     }
 
-    /// Pytania planera: konto, połączone auto i liczenie trasy; body nil = GET. Powód odmowy serwer podaje też w odpowiedzi z błędem.
-    static func ask(_ path: String, body: [String: Any]? = nil) async -> (code: Int, json: [String: Any]?) {
-        let (code, d) = await send(path, method: body == nil ? "GET" : "POST", body: body.flatMap { try? JSONSerialization.data(withJSONObject: $0) })
+    /// Pytania planera: konto, połączone auto, liczenie trasy i zapis ustawień (PUT). Powód odmowy serwer podaje też w odpowiedzi z błędem.
+    static func ask(_ path: String, method: String = "GET", body: [String: Any]? = nil) async -> (code: Int, json: [String: Any]?) {
+        let (code, d) = await send(path, method: method, body: body.flatMap { try? JSONSerialization.data(withJSONObject: $0) })
         let o = d.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
-        return (code == 200 && o == nil ? 0 : code, o)
+        return (code == 200 && o == nil && method != "PUT" ? 0 : code, o)
     }
 
     /// Język wybrany w aplikacji (ciasteczko evp_lang, które ustawia strona); nil = brak albo nieznany.
@@ -70,7 +70,7 @@ enum CarApi {
     /// Zapytanie z ciasteczkiem logowania z aplikacji (ceny i Moje stacje jak u zalogowanego kierowcy).
     private static func send(_ path: String, method: String = "GET", body: Data? = nil) async -> (Int, Data?) {
         guard let url = URL(string: base + path) else { return (0, nil) }
-        var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: body == nil ? 10 : 90) // długa trasa przez kilka krajów liczy się kilkadziesiąt sekund
+        var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: method == "POST" ? 90 : 10) // długa trasa przez kilka krajów liczy się kilkadziesiąt sekund
         r.httpMethod = method
         if let body { r.httpBody = body; r.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type") }
         r.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -99,7 +99,7 @@ final class CarPlace: NSObject, CLLocationManagerDelegate {
     private let gps = CLLocationManager()
     private var last: CLLocation?
     private var waiting: CheckedContinuation<CLLocation?, Never>?
-    /// Auto się ruszyło (co najmniej 100 m).
+    /// Auto się ruszyło (co najmniej 100 m). Jazdę trasą z auta liczy osobno CarDrive, także w tle.
     var moved: (() -> Void)?
 
     /// Bez zgody ekran mówi „Brak zgody na lokalizację”. W aucie nie pytamy o zgodę: okienko pojawiłoby się na telefonie.

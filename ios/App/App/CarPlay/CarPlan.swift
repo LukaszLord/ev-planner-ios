@@ -11,8 +11,7 @@ struct CarPlan {
         var soc: Double, live: Bool
         /// − 5 % / + 5 %, do pełnych piątek, w granicach 5–100.
         func changed(up: Bool) -> Battery {
-            let v = up ? (soc / 5).rounded(.down) * 5 + 5 : (soc / 5).rounded(.up) * 5 - 5
-            return Battery(soc: max(5, min(100, v)), live: false)
+            Battery(soc: max(5, min(100, CarOptions.five(soc, up: up))), live: false)
         }
     }
 
@@ -22,7 +21,9 @@ struct CarPlan {
         var error: String?, note: String?
         var km = 0.0, total = 0.0, charge = 0.0, arrivalSoc = 0.0
         var arrival = 0.0            // ms od 1970
-        var cost: Double?            // w walucie z ustawień; nil = nie znamy ceny któregoś postoju
+        var cost: Double?            // w walucie z ustawień
+        var about = false            // cena któregoś postoju nieznana, więc koszt to szacunek planera („~”, jak w telefonie)
+        var start: Double?, minTemp: Double? // bateria na start, z którą liczył planer; najniższa temperatura na trasie
         var trip: CarOwnTrip?        // jazda tym wariantem, gotowa do startu
         var stops: [CarTrip.Stop] { trip?.trip.stops ?? [] }
     }
@@ -33,11 +34,12 @@ struct CarPlan {
 
     var variants: [Variant?] = [nil, nil, nil]
     var locked = [false, false, false]
+    var maxKmh: Double?              // z przyczepą: najwyższa prędkość, z którą liczył planer
 
     // ---------------- konto (GET /api/me, GET /api/me/car-link) ----------------
 
-    private static func settings(_ me: [String: Any]) -> [String: Any] { me["settings"] as? [String: Any] ?? [:] }
-    private static func planner(_ me: [String: Any]) -> [String: Any] { settings(me)["planner"] as? [String: Any] ?? [:] }
+    static func settings(_ me: [String: Any]) -> [String: Any] { me["settings"] as? [String: Any] ?? [:] }
+    static func planner(_ me: [String: Any]) -> [String: Any] { settings(me)["planner"] as? [String: Any] ?? [:] }
 
     /// Ostatnie cele z planera (te same co „Tam, gdzie ostatnio” w telefonie).
     static func recent(_ me: [String: Any]) -> [CarSpot] { CarSpot.parse(settings(me)["recent"] as? [[String: Any]] ?? []) }
@@ -59,7 +61,7 @@ struct CarPlan {
                                "maxPricePerKwh", "avoidTolls", "avoidFerries", "includeMissing"]
 
     static func request(_ me: [String: Any], _ price: CarPrice, lat: Double, lon: Double, to: CarSpot, soc: Double) -> [String: Any] {
-        let s = settings(me), p = planner(me)
+        let p = planner(me)
         var r: [String: Any] = ["fromLat": lat, "fromLon": lon, "toLat": to.lat, "toLon": to.lon, "startSoc": soc, "serverRoads": true, "minKw": 50]
         for k in same { if let v = p[k] { r[k] = v } }
         r["traffic"] = !CarJson.flag(p, "ignoreTraffic")
@@ -75,13 +77,20 @@ struct CarPlan {
         r["excludedOperators"] = ops.filter { CarJson.flag($0, "exclude") }.compactMap { CarJson.str($0, "key") }
         r["onlyPreferred"] = CarJson.flag(p, "onlyPreferred") && !good.isEmpty
         // przyczepa i bagażnik należą do wybranego auta
-        for c in s["vehicles"] as? [[String: Any]] ?? [] where CarJson.str(c, "key") == CarJson.str(s, "activeVehicle") {
-            guard let load = c["load"] as? [String: Any] else { continue }
-            r["roofBox"] = CarJson.flag(load, "roof")
-            if let t = CarJson.str(load, "trailer") { r["trailer"] = t }
-        }
+        r["roofBox"] = CarOptions.roof(me)
+        if let t = CarOptions.trailer(me) { r["trailer"] = t }
         return r
     }
+
+    /// Z czego liczyć baterię w jeździe (CarBattery); te same liczby, które planer podaje jeździe w telefonie. o = odpowiedź planera.
+    static func energy(_ me: [String: Any], request r: [String: Any], _ o: [String: Any]) -> [String: Any] {
+        let top = CarJson.num(r, "highwaySpeedKmh") ?? 130
+        var e: [String: Any] = ["reserveSoc": CarJson.num(r, "reserveSoc") ?? 10, "topKmh": min(top, maxKmh(o) ?? top)]
+        e["speedCurve"] = o["speedCurve"]; e["carKey"] = CarJson.str(settings(me), "activeVehicle")
+        e["car"] = (o["vehicle"] as? [String: Any]).flatMap { CarJson.str($0, "name") }
+        return e
+    }
+    private static func maxKmh(_ o: [String: Any]) -> Double? { (o["adjust"] as? [String: Any]).flatMap { CarJson.num($0, "maxSpeedKmh") } }
 
     /// Dlaczego nie ma wariantów. Przy 402 bez słowa o zakupie.
     static func problem(code: Int, error: String?, _ x: CarText) -> String {
@@ -95,17 +104,35 @@ struct CarPlan {
 
     // ---------------- odpowiedź ----------------
 
-    /// nil = to nie jest odpowiedź planera.
-    static func parse(_ o: [String: Any], _ price: CarPrice, _ x: CarText, to: CarSpot, now: Double) -> CarPlan? {
+    /// nil = to nie jest odpowiedź planera. energy = wynik energy(…), soc = bateria na start pokazana na ekranie.
+    static func parse(_ o: [String: Any], _ price: CarPrice, _ x: CarText, to: CarSpot, now: Double, energy: [String: Any] = [:], soc: Double? = nil) -> CarPlan? {
         guard let vs = o["variants"] as? [[String: Any]] else { return nil }
         let traffic = (o["traffic"] as? [String: Any]).flatMap { CarJson.str($0, "state") } == "on"
         let lock = o["lockedKinds"] as? [String] ?? []
         var r = CarPlan()
+        r.maxKmh = maxKmh(o)
         for (k, kind) in kinds.enumerated() {
             r.locked[k] = lock.contains(kind)
-            r.variants[k] = vs.first { ($0["kinds"] as? [String] ?? []).contains(kind) }.map { variant($0, price, x, to, traffic, now) }
+            r.variants[k] = vs.first { ($0["kinds"] as? [String] ?? []).contains(kind) }.map {
+                var v = variant($0, price, x, to, traffic, now)
+                v.trip?.prepare(start: soc ?? v.start, CarEnergy(energy, minTemp: v.minTemp))
+                return v
+            }
         }
         return r
+    }
+
+    /// Trasa wyznaczona w planerze w telefonie i wysłana do auta jednym stuknięciem (wtyczka EvCar.sendRoute):
+    /// { variant (dokładnie taki, jak oddaje serwer), to, toLat, toLon, traffic, price (jak w CarTrip), battery (zob. CarEnergy) }.
+    /// Od tej chwili to zwykła trasa wyznaczona w aucie. nil = złe dane albo wariant, którego nie da się przejechać.
+    static func sent(_ json: String, _ price: CarPrice, _ x: CarText, now: Double) -> CarOwnTrip? {
+        guard let o = CarJson.object(json), let j = o["variant"] as? [String: Any], let name = CarJson.str(o, "to"),
+              let lat = CarJson.num(o, "toLat"), let lon = CarJson.num(o, "toLon") else { return nil }
+        let v = variant(j, CarPrice.parse(json) ?? price, x, CarSpot(name: name, detail: "", lat: lat, lon: lon), CarJson.flag(o, "traffic"), now)
+        guard var t = v.trip else { return nil }
+        t.prepare(start: v.start, CarEnergy(o["battery"] as? [String: Any] ?? [:], minTemp: v.minTemp))
+        t.trip.arrival = now + v.total * 60_000 // wyjazd = teraz, także gdy plan był na później albo to zapisana trasa sprzed tygodnia
+        return t
     }
 
     private static func variant(_ v: [String: Any], _ price: CarPrice, _ x: CarText, _ to: CarSpot, _ traffic: Bool, _ now: Double) -> Variant {
@@ -114,6 +141,7 @@ struct CarPlan {
         r.note = ["warning", "firstLegNote", "targetNote"].lazy.compactMap { CarJson.str(v, $0) }.first
         r.km = CarJson.num(v, "distanceKm") ?? 0; r.total = CarJson.num(v, "totalMinutes") ?? 0
         r.charge = CarJson.num(v, "chargeMinutes") ?? 0; r.arrivalSoc = CarJson.num(v, "arrivalSoc") ?? 0; r.arrival = ms(CarJson.str(v, "arriveAt"))
+        r.start = CarJson.num(v, "startSoc"); r.minTemp = (v["weather"] as? [String: Any]).flatMap { CarJson.num($0, "minTempC") }
         let road = thin((v["geometry"] as? [[NSNumber]] ?? []).filter { $0.count > 1 }.map { [$0[0].doubleValue, $0[1].doubleValue] })
         guard r.ok, road.count > 1 else { r.ok = false; return r }
         let driving = CarJson.num(v, "driveMinutes") ?? 0
@@ -121,16 +149,18 @@ struct CarPlan {
         for s in v["stops"] as? [[String: Any]] ?? [] {
             guard let name = CarJson.str(s, "name"), let lat = CarJson.num(s, "lat"), let lon = CarJson.num(s, "lon") else { continue }
             let cc = CarJson.str(s, "country"), has = s["priceKnown"] is NSNumber ? CarJson.flag(s, "priceKnown") : true
-            let cost = has ? price.pick(CarJson.num(s, "costNet"), CarJson.num(s, "costGross"), cc) : nil
+            let cost = price.pick(CarJson.num(s, "costNet"), CarJson.num(s, "costGross"), cc) // bez ceny: szacunek planera
             let kwh = has ? price.pick(CarJson.num(s, "pricePerKwhNet"), CarJson.num(s, "pricePerKwhGross"), cc) : nil
             if let cost { sum += cost } else { known = false }
+            if !has { r.about = true }
             var p = CarTrip.Stop()
             p.id = CarJson.int(s, "stationId") ?? 0; p.name = name; p.lat = lat; p.lon = lon
             p.km = CarJson.num(s, "alongKm")
             let min = Swift.max(0, (ms(CarJson.str(s, "arriveAt")) - r.arrival) / 60_000 + r.total) // od wyjazdu, razem z wcześniejszym ładowaniem
             p.min = min
             p.socIn = CarJson.num(s, "arriveSoc"); p.socOut = CarJson.num(s, "departSoc"); p.chargeMin = CarJson.num(s, "chargeMinutes")
-            p.cost = cost.map { x.money0($0, price.sym) }; p.price = kwh.map { x.perKwh($0, price.sym) }
+            p.cost = cost.map { (has ? "" : "~") + x.money0($0, price.sym) }; p.price = kwh.map { x.perKwh($0, price.sym) }
+            p.kw = CarJson.num(s, "powerKw"); p.ac = CarJson.flag(s, "isAc")
             if let all = CarJson.int(s, "totalPoints"), all > 0 { p.free = CarJson.int(s, "availablePoints") ?? 0; p.all = all }
             t.stops.append(p); along.append(p.km ?? 0); drive.append(Swift.min(driving, Swift.max(0, min - charged)))
             charged += p.chargeMin ?? 0
@@ -138,7 +168,7 @@ struct CarPlan {
         r.cost = known ? sum : nil
         t.at = now; t.active = true; t.own = true; t.to = to.name; t.toLat = to.lat; t.toLon = to.lon
         t.left = r.km; t.arrival = r.arrival; t.arrivalSoc = r.arrivalSoc
-        if known && !t.stops.isEmpty { t.total = x.money0(sum, price.sym) }
+        if known && !t.stops.isEmpty { t.total = (r.about ? "~" : "") + x.money0(sum, price.sym) }
         r.trip = CarOwnTrip(trip: t, road: road, along: along, drive: drive, km: r.km, driving: driving)
         return r
     }
@@ -170,6 +200,8 @@ struct CarOwnTrip: Codable {
     let km: Double           // długość z planera
     let driving: Double      // minuty samej jazdy do mety
     var pos = 0.0            // przejechane km
+    var away = 0.0           // jak daleko od drogi jest auto (km)
+    var bat: CarEnergy?      // z czego liczyć baterię w jeździe
 
     /// Dalej od drogi niż tyle km = auto jedzie inaczej: liczby zostają, a po 3 min ekran sam pisze, sprzed ilu minut są.
     private static let offKm = 3.0
@@ -197,6 +229,7 @@ struct CarOwnTrip: Codable {
         for i in trip.stops.indices {
             trip.stops[i].here = !trip.stops[i].done && CarOwnTrip.flatKm(me, [trip.stops[i].lat, trip.stops[i].lon]) < CarOwnTrip.thereKm
         }
+        away = trip.stops.contains(where: \.here) ? 0 : off
         if off > CarOwnTrip.offKm && !trip.stops.contains(where: \.here) { return false }
         pos = at * scale
         let now0 = minutes(pos)
@@ -246,7 +279,7 @@ extension CarText {
 
     /// „62 % (z auta)”, „62 %” albo „…”, gdy jeszcze nie wiadomo.
     func battery(_ b: CarPlan.Battery?) -> String { b.map { CarText.pct($0.soc) + ($0.live ? " " + s("fromCar") : "") } ?? "…" }
-    func batteryLine(_ b: CarPlan.Battery?) -> String { CarText.join(battery(b), b == nil ? nil : s("planCheck")) }
+    func batteryLine(_ b: CarPlan.Battery?) -> String { CarText.join(battery(b), b == nil || b!.live ? nil : s("planCheck")) }
 
     /// Zawsze trzy te same wiersze: liczenie, wynik albo powód, dla którego wyniku nie ma.
     func planRows(_ plan: CarPlan?, busy: Bool, error: String?, _ price: CarPrice) -> [PlanRow] {
@@ -265,7 +298,7 @@ extension CarText {
 
     /// Koszt ładowań w trasie; nil = nie ma ładowań.
     private func planCost(_ v: CarPlan.Variant, _ p: CarPrice) -> String? {
-        v.stops.isEmpty ? nil : v.cost.map { money0($0, p.sym) } ?? s("noPrice")
+        v.stops.isEmpty ? nil : v.cost.map { (v.about ? "~" : "") + money0($0, p.sym) } ?? s("noPrice")
     }
 
     /// Tyle postojów wypisuje karta wariantu (szablon Apple mieści 10 wierszy).
