@@ -53,12 +53,23 @@ ROG=$(rog)
 echo "okno CarPlay: $ROG"
 X=$(( ${ROG%,*} + 127 )); Y=$(( ${ROG#*,} + 201 ))
 otwarta() { grep -q pokaz "$OUT/serwer.log"; }
-# kolejne sposoby stuknięcia, aż aplikacja się odezwie (maszyny GitHuba różnie traktują zgodę na sterowanie myszą)
-for sposob in klik systemowe klik; do
+# Dotyk ekranu auta w Symulatorze czasem w ogóle nie działa (28.12 nie reagowała nawet ikona „Settings” Apple), dlatego kilka prób:
+# okno na wierzch i stuknięcie, a po dwóch nieudanych – odłączenie i ponowne podłączenie ekranu, potem Symulator od nowa.
+wyswietlacz() { skrypt "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"$1\" of menu 1 of menu item \"External Displays\" of menu 1 of menu bar item \"I/O\" of menu bar 1"; }
+for proba in 1 2 3 4 5 6; do
   otwarta && break
-  echo "stuknięcie: $sposob $X $Y"
-  if [ $sposob = klik ]; then "$KLIK" $X $Y; else skrypt "tell application \"System Events\" to tell process \"Simulator\" to click at {$X, $Y}"; fi
-  sleep 10
+  if [ $proba = 3 ]; then echo "ekran auta od nowa"; wyswietlacz Disabled; sleep 8; wyswietlacz CarPlay; sleep 30; fi
+  if [ $proba = 5 ]; then
+    echo "Symulator od nowa"; skrypt 'tell application "Simulator" to quit'; sleep 8; xcrun simctl boot "$UDID" 2>/dev/null; xcrun simctl bootstatus "$UDID" -b | tail -1
+    open -a Simulator --args -CurrentDeviceUDID "$UDID"; sleep 15; [[ "$(rog)" =~ ^-?[0-9]+,-?[0-9]+$ ]] || wyswietlacz CarPlay; sleep 40
+    xcrun simctl location "$UDID" set 52.2297,21.0122
+  fi
+  R=$(rog); [[ "$R" =~ ^-?[0-9]+,-?[0-9]+$ ]] && { X=$(( ${R%,*} + 127 )); Y=$(( ${R#*,} + 201 )); }
+  skrypt 'tell application "System Events" to tell process "Simulator" to perform action "AXRaise" of (first window whose name contains "CarPlay")'
+  "$KLIK" $(( X + 173 )) $(( Y - 187 )); sleep 1 # pasek tytułu: okno staje się aktywne
+  echo "stuknięcie $proba: $X $Y"
+  if [ $(( proba % 2 )) = 1 ]; then "$KLIK" $X $Y; else skrypt "tell application \"System Events\" to tell process \"Simulator\" to click at {$X, $Y}"; fi
+  for i in 1 2 3 4 5; do otwarta && break; sleep 4; done
 done
 co() { curl -s -G --data-urlencode "co=$1" "http://localhost:8123/rob" >/dev/null; sleep "${2:-6}"; }
 foto() { xcrun simctl io "$UDID" screenshot --display=external "$OUT/$1.png"; pokaz "$OUT/$1.png" "$1"; }
