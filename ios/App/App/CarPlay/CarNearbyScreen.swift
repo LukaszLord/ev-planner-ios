@@ -78,6 +78,7 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
             }
             busy = false
             show()
+            tripChanged() // filtry, ceny albo gwiazdki mogły się zmienić w trakcie pytania
         }
     }
 
