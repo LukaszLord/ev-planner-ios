@@ -39,6 +39,13 @@ struct CarText {
     func kw(_ x: CarStation) -> String { "\(Int(x.maxPowerKw.rounded())) kW" }
     /// Napis na pinezkę: cena „2,19”, a bez niej moc „150 kW”.
     func pin(_ x: CarStation, _ p: CarPrice) -> String { p.station(x).map { String(format: "%.2f", locale: loc, $0) } ?? kw(x) }
+    /// Mniejszy wiersz pod ceną na pinezce: moc (28.12 Lukasz: „przy cenie razem moc”); nil = na pinezce jest już sama moc.
+    func pinSub(_ x: CarStation, _ p: CarPrice) -> String? { p.station(x) == nil ? nil : kw(x) }
+    /// Moc ładowarki na postoju. Jazda z telefonu jej nie podaje, wtedy ze stacji pobranej do zajętości; nil = nie wiemy.
+    func kw(_ n: CarTrip.Stop, _ live: CarStation?) -> String? {
+        let k = n.kw ?? live?.maxPowerKw ?? 0
+        return k > 0 ? "\(Int(k.rounded())) kW" : nil
+    }
     /// 15:40 w strefie telefonu
     static func clock(_ ms: Double, zone: TimeZone = .current) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone; f.dateFormat = "HH:mm"
@@ -112,7 +119,7 @@ struct CarText {
         var rows = [Row(title: s("next"), detail: CarText.join(place, stale)),
                     Row(title: s("socThere"), detail: CarText.join(CarText.pct(n.socIn), soc, source(t, now)))]
             + advice(t) + [
-                    Row(title: s("charging"), detail: CarText.join(n.socOut.map { s("toPct", CarText.pct($0)) }, n.chargeMin.map(min), n.cost, n.price)),
+                    Row(title: s("charging"), detail: CarText.join(n.socOut.map { s("toPct", CarText.pct($0)) }, n.chargeMin.map(min), n.cost, n.price, kw(n, live))),
                     Row(title: s("occupancy"), detail: occupancy(n, live))]
         let dest = CarText.join(t.to, end, t.arrivalSoc.map { CarText.pct($0) })
         if !dest.isEmpty { rows.append(Row(title: s("dest"), detail: dest)) }

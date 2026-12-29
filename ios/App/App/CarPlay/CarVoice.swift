@@ -14,13 +14,29 @@ struct CarVoice {
     private var told: Set<String> = [], trip = -1 // numer trasy z CarTripStore: nowa trasa = wszystko od początku
     private var parked: Double?, since: Double?   // od kiedy auto stoi przy ładowarce; od kiedy (według nas) się ładuje
 
+    /// Najbliższy postój z ostatniej pozycji i czy padło już przed nim „Za 5 kilometrów” i „Za kilometr”:
+    /// po zmianie trasy na tę samą ładowarkę nie powtarzamy.
+    private var ahead = 0, far = false, near = false
+
     /// Zdania na teraz (zwykle żadne). t = trasa po ostatniej pozycji, także właśnie zakończona na mecie.
     mutating func at(_ t: CarTrip?, trip number: Int, _ x: CarText, kmh: Double?, now: Double) -> [String] {
+        let r = sentences(t, trip: number, x, kmh: kmh, now: now)
+        let i = t.flatMap { t in t.own && t.active ? t.stops.firstIndex { !$0.done } : nil }
+        ahead = i.map { t!.stops[$0].id } ?? 0
+        far = i.map { told.contains("5km\($0)") } ?? false; near = i.map { told.contains("1km\($0)") } ?? false
+        return r
+    }
+
+    private mutating func sentences(_ t: CarTrip?, trip number: Int, _ x: CarText, kmh: Double?, now: Double) -> [String] {
         guard let t, t.own else { return [] }
         var r: [String] = []
         let next = t.stops.firstIndex { !$0.done }
         if trip != number {
             trip = number; told = []; parked = nil; since = nil
+            if t.active, ahead > 0, let i = next, t.stops[i].id == ahead { // live.js: carryTold
+                if far { told.insert("5km\(i)") }
+                if near { told.insert("1km\(i)") }
+            }
             if t.active {
                 r.append(next.map { x.s("avFirst", t.stops[$0].name, CarVoice.whole(t.stops[$0].km), CarVoice.whole(t.stops[$0].socIn)) } ?? x.s("avNone", CarVoice.whole(t.arrivalSoc)))
             }

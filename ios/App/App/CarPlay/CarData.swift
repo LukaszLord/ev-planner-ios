@@ -1,5 +1,5 @@
 // EV Planner – CarPlay: skąd ekran auta bierze ładowarki (serwer EV Plannera) i pozycję auta.
-// Zapytania te same co w Android Auto 1.1.1 (WidgetData.java).
+// Zapytania te same co w Android Auto 1.1.9 (WidgetData.java).
 
 import CoreLocation
 import WebKit
@@ -16,17 +16,33 @@ enum CarApi {
     struct Reply { var code = 0, stations: [CarStation] = [] }
 
     /// Szybkie ładowarki wokół punktu, z filtrami z auta.
-    static func nearby(_ at: CLLocationCoordinate2D, radiusKm: Int, sort: String, _ f: CarFilters) async -> Reply {
+    static func nearby(_ at: CLLocationCoordinate2D, radiusKm: Int, sort: String, _ f: CarFilters, _ price: CarPrice) async -> Reply {
         await stations(String(format: "/api/stations?lat=%.5f&lon=%.5f&radiusKm=%d&current=dc&sort=%@&take=%d", at.latitude, at.longitude, radiusKm, sort, CarList.take)
-            + (f.power > 0 ? "&minKw=\(f.power)" : "") + (f.onlyFree ? "&availableOnly=true" : ""))
+            + (f.power > 0 ? "&minKw=\(f.power)" : "") + (f.onlyFree ? "&availableOnly=true" : "") + price.query)
     }
 
-    /// Konkretne stacje po numerach (świeża zajętość). nil = nie udało się zapytać.
-    static func byIds(_ ids: [Int]) async -> [CarStation]? {
-        let l = ids.filter { $0 > 0 }.map(String.init)
+    /// Konkretne stacje po numerach (świeża zajętość i ceny). nil = nie udało się zapytać.
+    /// Cena i moc z tych samych złączy co na liście (szybkie DC, od wybranej mocy): bez tego serwer bierze najtańsze złącze stacji, często
+    /// wolne AC, i karta miałaby inną cenę niż pinezka. Stacje bez takiego złącza pytamy drugi raz, już bez warunku.
+    static func byIds(_ ids: [Int], minKw: Int = 0) async -> [CarStation]? {
+        let l = ids.filter { $0 > 0 }
         if l.isEmpty { return [] }
-        let r = await stations("/api/stations?ids=" + l.joined(separator: ","))
-        return r.code == 200 ? r.stations : nil
+        let start = "/api/stations?ids="
+        let r = await stations(start + l.map(String.init).joined(separator: ",") + "&current=dc" + (minKw > 0 ? "&minKw=\(minKw)" : ""))
+        guard r.code == 200 else { return nil }
+        let left = l.filter { x in !r.stations.contains { $0.id == x } }
+        if left.isEmpty { return r.stations }
+        if minKw > 0 { return await byIds(left).map { r.stations + $0 } }
+        let rest = await stations(start + left.map(String.init).joined(separator: ","))
+        return rest.code == 200 ? r.stations + rest.stations : nil
+    }
+
+    /// Ustawienia cen z konta (zob. CarPrice.account); nil = nie wiemy.
+    static func prices() async -> [String: Any]? {
+        guard let me = await ask("/api/me").json else { return nil }
+        let p = (me["settings"] as? [String: Any])?["prices"] as? [String: Any]
+        let euro = p.flatMap { CarJson.str($0, "currency") }?.uppercased() == "EUR"
+        return CarPrice.account(me, euro ? await ask("/api/rates").json : nil)
     }
 
     /// Moje stacje; punkt służy do odległości.

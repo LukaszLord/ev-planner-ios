@@ -47,6 +47,7 @@ enum CarTripStore {
         var x = t
         x.trip.at = CarTrip.nowMs()
         x.trip.arrival = x.trip.at + (x.trip.arrival ?? x.trip.at) - t.trip.at // kierowca mógł chwilę czytać warianty
+        if let o = own, o.trip.running(x.trip.at) { CarBattery.carryHeat(o.trip, &x.trip, at: x.trip.at) } // zmiana trasy w trakcie jazdy
         battery = CarBattery(x); trips += 1
         keep(x, now: true)
         NotificationCenter.default.post(name: changed, object: nil)
@@ -54,6 +55,7 @@ enum CarTripStore {
     /// „Wyślij do auta” z planera w telefonie; false = złe dane.
     static func startSent(_ json: String) -> Bool {
         guard json.utf8.count <= maxRouteChars, let t = CarPlan.sent(json, price, CarText(lang), now: CarTrip.nowMs()) else { return false }
+        if let p = CarJson.object(json)?["price"] as? [String: Any] { savePrice(p) } // te same ceny także na pozostałych ekranach
         startOwn(t)
         NotificationCenter.default.post(name: sent, object: nil)
         return true
@@ -119,6 +121,16 @@ enum CarTripStore {
     static var filters: CarFilters {
         get { CarFilters(d.string(forKey: "evp_car_filters")) }
         set { d.set(newValue.key, forKey: "evp_car_filters") }
+    }
+    /// Czy znamy już ustawienia cen (choćby z poprzedniej jazdy).
+    static var priceKnown: Bool { d.string(forKey: "evp_car_price") != nil }
+    /// Ustawienia cen z konta albo z trasy z telefonu; true = ceny na ekranach będą inne.
+    @discardableResult
+    static func savePrice(_ o: [String: Any]) -> Bool {
+        guard let j = (try? JSONSerialization.data(withJSONObject: ["price": o])).flatMap({ String(data: $0, encoding: .utf8) }), let new = CarPrice.parse(j) else { return false }
+        let same = priceKnown && new == price
+        d.set(j, forKey: "evp_car_price")
+        return !same
     }
     static var price: CarPrice { CarPrice.parse(d.string(forKey: "evp_car_price")) ?? CarPrice() }
 }

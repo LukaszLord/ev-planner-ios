@@ -106,8 +106,8 @@ let states: [(CarStation, String, CarStation.State)] = [
 for (s, x, st) in states { eq("CP06 stan \(s.id)", pl.occupancy(s), x); check("CP06 kolor \(s.id)", s.state == st, s.state) }
 eq("CP06 lista bez wyłączonych i zniknionych", CarStation.usable(states.map(\.0), max: 12).map(\.id), [1, 2, 3, 4, 6, 8])
 eq("CP06 najwyżej 12", CarStation.usable((1...30).map { station($0, "a", 1, 1, nil) }, max: 12).count, 12)
-let fresh = ionity.withOccupancy(of: station(1, "Inna", 0, 6, 9.99))
-check("CP06 odświeżenie zmienia samą zajętość", fresh.free == 0 && fresh.name == "Ionity Stryków" && fresh.priceGross == 2.79)
+let fresh = ionity.refreshed( station(1, "Inna", 0, 6, 9.99))
+check("CP06 odświeżenie: nowa zajętość i cena, nazwa i kilometry zostają", fresh.free == 0 && fresh.name == "Ionity Stryków" && fresh.priceGross == 9.99 && fresh.distanceKm == ionity.distanceKm)
 eq("CP06 brak ceny", pl.nearbyLines(states[2].0, std).0, "brak ceny · 2,4 km")
 eq("CP06 pinezka bez ceny", pl.pin(states[2].0, std), "150 kW")
 check("CP06 zła odpowiedź serwera", CarStation.parseList(Data("<html>".utf8)) == nil && CarStation.parseList(Data("[]".utf8))?.isEmpty == true)
@@ -306,7 +306,7 @@ for l in CarStrings.languages where l != "pl" { // polskie słowo na obcym ekran
 // ---------------- CP16: jazda trasą wyznaczoną w aucie (kilometry z GPS) ----------------
 var own = cheap.trip!
 check("CP16 start", own.trip.own && own.trip.running(now) && own.trip.left == cheap.km && own.trip.total != nil && own.along.count == own.trip.stops.count)
-eq("CP16 Trasa", nb(pl.nextRows(own.trip, live: nil, now: now)[2].detail), "do 81 % · 18 min · 49 zł · 2,15 zł/kWh")
+eq("CP16 Trasa", nb(pl.nextRows(own.trip, live: nil, now: now)[2].detail), "do 81 % · 18 min · 49 zł · 2,15 zł/kWh · 250 kW")
 eq("CP16 zapis i odczyt", try! JSONDecoder().decode(CarOwnTrip.self, from: JSONEncoder().encode(own)).trip.stops[0].name, own.trip.stops[0].name)
 check("CP16 pod ładowarką", own.advance(own.trip.stops[0].lat, own.trip.stops[0].lon, now: now) && own.trip.stops[0].here && !own.trip.stops[0].done)
 eq("CP16 napis pod ładowarką", pl.nextRows(own.trip, live: nil, now: now)[0].detail, "jesteś na miejscu")
@@ -511,6 +511,56 @@ await polaczone.look(key: nil, now: now); eq("CP22 Dane z auta", pl.dataRows(j.o
 eq("CP22 Dane z auta bez połączenia", pl.dataRows(nil, soc: nil, readAt: 0, why: "linkOff", now: now).map(\.detail), ["Apple jej nie udostępnia", "na koncie nie ma połączonego auta"]); eq("CP22 jeszcze pytamy", pl.dataRows(nil, soc: nil, readAt: 0, why: nil, now: now)[1].detail, "…")
 for l in CarStrings.languages where l != "pl" { for k in ["avCap", "avLow", "avHeat", "heat", "low", "est", "optSub", "notGiven", "goalUnsaved"] { check("CP22 \(l) \(k)", CarText(l).s(k) != pl.s(k)) } }
 for l in CarStrings.languages { for k in CarStrings.all.keys where k != "tripSub" { check("CP22 \(l) \(k) nie każe sięgać po telefon", !["phone", "telefon", "телефон", "téléphone", "handy"].contains { CarText(l).s(k).lowercased().contains($0) }, CarText(l).s(k)) } }
+
+// ---------------- CP23: zmiany z Android Auto 1.1.9 (jak AA88–AA91) ----------------
+eq("CP23 moc pod ceną", pl.pinSub(ionity, std), "150 kW"); eq("CP23 bez ceny moc tylko raz", pl.pinSub(states[2].0, std), nil)
+func konto(_ ceny: [String: Any], _ podatek: [String: Any]? = nil, _ zmien: [String: Any] = [:], brutto: Bool? = nil) -> [String: Any] {
+    var u: [String: Any] = ["prices": ceny]; if let podatek { u["tax"] = podatek }; if let brutto { u["gross"] = brutto }
+    return ["loginEnabled": true, "guest": false, "access": ["active": true], "settings": u].merging(zmien) { $1 }
+}
+func cena(_ me: [String: Any]?, _ kursy: [String: Any]? = nil) -> CarPrice? { CarPrice.account(me, kursy).flatMap { CarPrice.parse(json(["price": $0])) } }
+let odl = cena(konto(["kind": "charger", "afterTax": true], ["mode": "mixed", "vatPayer": true, "incomeTaxPercent": 19, "country": "PL"]))!
+eq("CP23 po odliczeniach z konta", pl.nearbyLines(ionity, odl).0, "2,17 zł/kWh · 2,4 km"); eq("CP23 pytanie do serwera", odl.query, "&tax=mixed&taxPit=19.0")
+let kursy: [String: Any] = ["rates": ["PLN": 1, "EUR": 4.25]], euro = cena(konto(["currency": "EUR"], brutto: false), kursy)!
+eq("CP23 netto w euro", pl.nearbyLines(ionity, euro).0, "0,53 €/kWh · 2,4 km"); eq("CP23 euro do serwera", euro.query, "&gross=false&rate=4.25")
+let bezPrawa: [String: Any] = konto(["kind": "real", "afterTax": true], ["mode": "business", "incomeTaxPercent": 19], ["access": ["active": false]])
+eq("CP23 konto bez prawa do odliczeń", cena(bezPrawa), std); eq("CP23 brutto bez dopisków", std.query, "")
+let prawo = cena(bezPrawa.merging(["features": ["tax": ["allowed": true], "real-price": ["allowed": true]]]) { $1 })!
+check("CP23 prawo z funkcji konta", prawo.tax && prawo.real && prawo.vatShare == 1 && prawo.query == "&priceKind=real&tax=business&taxPit=19.0")
+let niemcy = cena(konto(["afterTax": true], ["mode": "mixed", "vatPayer": false, "country": "de"]))!
+check("CP23 rozliczenie w Niemczech", niemcy.vatShare == 1 && niemcy.netCostIn.isEmpty && niemcy.query == "&tax=mixed&taxVat=false&taxCountry=DE")
+check("CP23 Polska: VAT z zagranicy", odl.netCostIn.contains("DE") && !odl.netCostIn.contains("PL") && odl.netCostIn.count == 26)
+check("CP23 nie wiemy: zostaje poprzedni sposób", cena(["guest": true, "settings": [:] as [String: Any]]) == nil && cena(nil) == nil && cena(konto(["currency": "EUR"])) == nil && cena(konto(["currency": "EUR"]), ["rates": ["PLN": 1]]) == nil)
+check("CP23 prawdziwe konto", cena(me) != nil)
+// cena realna postoju = koszt ładowania na 1 kWh w baterii
+var realna = CarPrice(); realna.real = true
+let postojReal = plan([:], realna).variants[0]!.stops[0]
+let postojJson = (planJson["variants"] as! [[String: Any]]).flatMap { $0["stops"] as! [[String: Any]] }.first { $0["name"] as? String == postojReal.name }!
+if let k = CarJson.num(postojJson, "costGross"), let w = CarJson.num(postojJson, "batteryKwh") {
+    eq("CP23 cena realna postoju", postojReal.price, pl.perKwh(CarPrice.round2(CarPrice.round2(k) / w), "zł"))
+} else { check("CP23 dane do ceny realnej", false) }
+var zMoca = CarTrip.Stop(); eq("CP23 moc nieznana", pl.kw(zMoca, nil), nil); eq("CP23 moc ze stacji", pl.kw(zMoca, ionity), "150 kW"); zMoca.kw = 299.6; eq("CP23 moc z planu", pl.kw(zMoca, ionity), "300 kW")
+// AA88: nowa trasa w trakcie jazdy – grzanie raz na postój, „Za 5 kilometrów” i „Za kilometr” bez powtórki przy tej samej ładowarce
+func zimna(_ id: Int, _ nazwa: String) -> CarOwnTrip { prostaDroga(s7.merging(["car": "BYD Sealion 7"]) { $1 }, minTemp: 2) { $0.kw = 150; $0.id = id; $0.name = nazwa } }
+for (km, inna, grzej, piec, jeden) in [(150.0, false, 1, 1, 1), (150, true, 1, 1, 1), (176, false, 1, 1, 1), (176, true, 1, 2, 1), (179, false, 1, 1, 1), (120, false, 1, 1, 1)] {
+    var jazda = Jazda(zimna(5, "Alfa")), v = CarVoice(), mowi: [String] = [], nr = 1
+    for k in stride(from: 0.0, through: 179.5, by: 0.5) {
+        jazda.t += 20_000; jazda.gps(50 + k * kmDeg, 19, 90); jazda.o.trip.at = jazda.t
+        mowi += v.at(jazda.o.trip, trip: nr, pl, kmh: 90, now: jazda.t); if let g = jazda.grzej() { mowi.append(g) }
+        if k == km {
+            var o = zimna(inna ? 6 : 5, inna ? "Beta" : "Alfa"); o.pos = k; CarBattery.carryHeat(jazda.o.trip, &o.trip, at: jazda.t)
+            let t = jazda.t; jazda = Jazda(o); jazda.t = t; nr += 1
+        }
+    }
+    eq("CP23 zmiana trasy \(km) \(inna)", ["Włącz grzanie baterii", "Za 5 kilometrów", "Za kilometr"].map { x in mowi.filter { $0.contains(x) }.count }, [grzej, piec, jeden])
+}
+for (minut, grzanie) in [(1.0, 6), (10, nil as Int?)] { // zmiana w czasie ładowania: następny postój dostaje własne przypomnienie
+    var a = zimna(5, "Alfa").trip, b = zimna(6, "Beta").trip
+    a.heatId = 5; a.stops[0].here = true; a.stops[0].since = 1000; a.at = 1000
+    CarBattery.carryHeat(a, &b, at: 1000 + minut * 60_000); eq("CP23 ładowanie \(minut)", b.heatId, grzanie)
+}
+var stara = zimna(5, "Alfa").trip, nowa = stara; stara.heatId = 5; stara.at = 1000
+CarBattery.carryHeat(stara, &nowa, at: 1000 + 3_600_000); eq("CP23 porzucona trasa", nowa.heatId, nil); CarBattery.carryHeat(stara, &nowa, at: 61_000); eq("CP23 ta sama jazda", nowa.heatId, 5)
 
 print("Testy CarPlay: \(ok) dobrze, \(bad) źle")
 exit(bad == 0 ? 0 : 1)

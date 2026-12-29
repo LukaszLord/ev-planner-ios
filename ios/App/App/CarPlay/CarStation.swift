@@ -96,10 +96,18 @@ struct CarStation {
             && (!onlyFree || ($0.free > 0 && $0.oldHours == nil && !$0.shut)) }.prefix(max))
     }
 
-    /// Stacja z listy z podmienioną samą zajętością (nazwa, kolejność i cena zostają).
-    func withOccupancy(of x: CarStation) -> CarStation {
-        var s = self
+    /// Stacja z listy po nowym odczycie: zajętość i ceny świeże, nazwa, kilometry i kolejność zostają.
+    func refreshed(_ x: CarStation) -> CarStation {
+        var s = withPrices(of: x)
         s.free = x.free; s.known = x.known; s.broken = x.broken; s.offDays = x.offDays; s.oldHours = x.oldHours; s.missing = x.missing; s.hours = x.hours
+        return s
+    }
+
+    /// Ceny, koszt sesji i moc z innego odczytu tej samej stacji (jak w Android Auto 1.1.9: lista i karta mają mówić to samo).
+    func withPrices(of x: CarStation) -> CarStation {
+        var s = self
+        s.priceNet = x.priceNet; s.priceGross = x.priceGross; s.realNet = x.realNet; s.realGross = x.realGross
+        s.sessionNet = x.sessionNet; s.sessionGross = x.sessionGross; s.sessionMinutes = x.sessionMinutes; s.maxPowerKw = x.maxPowerKw
         return s
     }
 }
@@ -107,7 +115,7 @@ struct CarStation {
 /// „Jedna cena wszędzie” także w aucie: ta sama cena co na mapie w telefonie (z ładowarki albo realna, brutto / netto /
 /// po odliczeniach, zł albo €). Ustawienia podaje strona (pole price w setTrip). Kopia wzoru: pickPln w live.js, CarPrice.java.
 /// Bez ustawień (jazdy jeszcze nie było): brutto w złotych.
-struct CarPrice {
+struct CarPrice: Equatable {
     var gross = true, real = false
     var sym = "zł", rate = 1.0
     var tax = false, vatPayer = false
@@ -136,6 +144,44 @@ struct CarPrice {
         return p
     }
 
+    /// Ustawienia cen prosto z konta (GET /api/me), tak jak liczy je UserContext.Price na stronie i CarPrice.account w Android Auto 1.1.9:
+    /// auto pokazuje „po odliczeniach”, netto albo € od pierwszego połączenia. Realna cena i odliczenia tylko wtedy, gdy konto może
+    /// z nich korzystać. rates = GET /api/rates (potrzebne tylko dla euro). Wynik ma pola jak price ze strony;
+    /// nil = nie wiemy (gość, błąd, brak kursu), zostaje to, co było.
+    static func account(_ me: [String: Any]?, _ rates: [String: Any]?) -> [String: Any]? {
+        guard let me, !CarJson.flag(me, "guest"), let s = me["settings"] as? [String: Any] else { return nil }
+        func yes(_ o: [String: Any], _ k: String) -> Bool { o[k] is NSNumber ? CarJson.flag(o, k) : true } // brak pola = tak
+        let p = s["prices"] as? [String: Any] ?? [:], t = s["tax"] as? [String: Any] ?? [:]
+        let all = !yes(me, "loginEnabled") || CarJson.str(me, "guestLevel") == "full" || (me["access"] as? [String: Any]).map { CarJson.flag($0, "active") } == true
+        func can(_ f: String) -> Bool { all || ((me["features"] as? [String: Any])?[f] as? [String: Any]).map { CarJson.flag($0, "allowed") } == true }
+        var o: [String: Any] = ["gross": yes(s, "gross"), "kind": can("real-price") && CarJson.str(p, "kind") == "real" ? "real" : "charger"]
+        let mode = CarJson.str(t, "mode") ?? ""
+        if can("tax"), CarJson.flag(p, "afterTax"), ["mixed", "business"].contains(mode) {
+            var cc = (CarJson.str(t, "country") ?? "PL").uppercased()
+            let abroad = ["DE", "NL"].contains(cc), full = mode == "business" || abroad // zasady krajów: TaxCountries.cs
+            if !abroad { cc = "PL" } // nieznany kraj = Polska, jak na stronie
+            o["tax"] = ["mode": mode, "vatPayer": yes(t, "vatPayer"), "rate": CarJson.num(t, "incomeTaxPercent") ?? 0, "vatShare": full ? 1 : 0.5,
+                        "costShare": full ? 1 : 0.75, "country": cc, "netCostIn": abroad ? [] : eu] as [String: Any]
+        }
+        if CarJson.str(p, "currency")?.uppercased() == "EUR" {
+            guard let r = rates?["rates"] as? [String: Any], let eur = CarJson.num(r, "EUR"), eur > 0 else { return nil } // bez kursu nie zgadujemy
+            o["cur"] = ["code": "EUR", "sym": "€", "rate": eur] as [String: Any]
+        }
+        return o
+    }
+    /// Kraje UE bez Polski: przy rozliczeniu w Polsce VAT z tych krajów nie jest kosztem (TaxCountries.NetCostCountries).
+    private static let eu = "AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PT RO SE SI SK".components(separatedBy: " ")
+
+    /// Ten sam sposób liczenia dla serwera (PriceBasis.ToQuery na stronie): „Najtańsze” układa się według ceny, którą widać.
+    var query: String {
+        var q = real ? "&priceKind=real" : ""
+        if tax {
+            q += "&tax=" + taxMode + (vatPayer ? "" : "&taxVat=false") + (incomeRate > 0 ? "&taxPit=\(incomeRate)" : "")
+            if let c = taxCountry, c != "PL" { q += "&taxCountry=" + c }
+        } else if !gross { q += "&gross=false" }
+        return rate == 1 ? q : q + "&rate=\(rate)"
+    }
+
     /// Kwota do pokazania z pary netto / brutto w zł; country = kraj stacji. nil = nie znamy ceny.
     func pick(_ net: Double?, _ g: Double?, _ country: String?) -> Double? {
         guard let pln = pickPln(net, g, country?.uppercased()) else { return nil }
@@ -159,5 +205,5 @@ struct CarPrice {
         return pick(s.priceNet, s.priceGross, s.country)
     }
 
-    private static func round2(_ v: Double) -> Double { (v * 100 + 1e-6).rounded() / 100 }
+    static func round2(_ v: Double) -> Double { (v * 100 + 1e-6).rounded() / 100 }
 }

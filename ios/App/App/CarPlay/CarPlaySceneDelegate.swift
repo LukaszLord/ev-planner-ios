@@ -75,7 +75,7 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
     /// Świeża zajętość postojów (numer stacji → stacja), wspólna dla Trasy, Postojów i kart.
     var live: [Int: CarStation] = [:]
     private var screens: [CarScreen] = [] // pilnuje, żeby kod ekranu żył tak długo jak jego szablon
-    private var pushing = false, onScreen = true
+    private var pushing = false, onScreen = true, pricesAsked = Date.distantPast
 
     init(_ c: CPInterfaceController, _ s: CPTemplateApplicationScene) {
         controller = c; scene = s
@@ -148,6 +148,7 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
     /// Co minutę: wiek danych, zajętość, kilometry; jazda mogła też wygasnąć (12 h ciszy).
     func tick() {
         guard onScreen else { return }
+        Task { await prices() }
         tripChanged()
         top?.refresh()
     }
@@ -156,6 +157,13 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
         let new = CarText(CarTripStore.lang)
         if new.lang != text.lang { text = new; build(); return }
         for s in screens { s.tripChanged() }
+    }
+
+    /// Ceny jak w telefonie, prosto z konta, najwyżej raz na minutę: zmiana w telefonie dochodzi do auta sama.
+    func prices() async {
+        guard -pricesAsked.timeIntervalSinceNow > 55 else { return }
+        pricesAsked = Date()
+        if let o = await CarApi.prices(), CarTripStore.savePrice(o) { tripChanged() }
     }
 
     /// Pytanie o świeżą zajętość wszystkich postojów przed autem.
@@ -192,14 +200,14 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
     }
 
     /// Punkt na mapie Apple: pinezka z napisem, dwie linijki, „Jedź” i „Szczegóły”.
-    func point(_ name: String, _ lat: Double, _ lon: Double, _ lines: (String, String), label: String, color: UIColor, details: @escaping () -> Void) -> CPPointOfInterest {
+    func point(_ name: String, _ lat: Double, _ lon: Double, _ lines: (String, String), label: String, sub: String? = nil, color: UIColor, details: @escaping () -> Void) -> CPPointOfInterest {
         var size = CGSize(width: 40, height: 40), big = size // iOS 15 nie podaje wymiaru
         if #available(iOS 16.0, *) { size = CPPointOfInterest.pinImageSize; big = CPPointOfInterest.selectedPinImageSize }
         let item = MKMapItem(placemark: MKPlacemark(coordinate: .init(latitude: lat, longitude: lon)))
         item.name = name
         let p = CPPointOfInterest(location: item, title: name, subtitle: lines.0, summary: lines.1,
-                                  detailTitle: name, detailSubtitle: lines.0, detailSummary: lines.1, pinImage: CarPin.pin(label, color, size))
-        if #available(iOS 16.0, *) { p.selectedPinImage = CarPin.pin(label, color, big) }
+                                  detailTitle: name, detailSubtitle: lines.0, detailSummary: lines.1, pinImage: CarPin.pin(label, sub, color, size))
+        if #available(iOS 16.0, *) { p.selectedPinImage = CarPin.pin(label, sub, color, big) }
         p.primaryButton = goButton([[lat, lon]])
         p.secondaryButton = CPTextButton(title: text.s("details"), textStyle: .normal) { _ in details() }
         return p

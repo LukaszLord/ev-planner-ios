@@ -27,15 +27,17 @@ enum CarPin {
             .withRenderingMode(.alwaysOriginal)
     }
 
-    /// Plakietka z napisem; wymiar podaje CarPlay (nie wolno go przekroczyć).
-    static func pin(_ text: String, _ color: UIColor, _ size: CGSize) -> UIImage {
+    /// Plakietka z napisem i mniejszym wierszem pod nim (moc); sub nil = sam napis. Wymiar podaje CarPlay (nie wolno go przekroczyć).
+    static func pin(_ text: String, _ sub: String?, _ color: UIColor, _ size: CGSize) -> UIImage {
         UIGraphicsImageRenderer(size: size).image { _ in
-            let h = min(size.height, size.width * 0.62)
+            let h = min(size.height, size.width * (sub == nil ? 0.62 : 0.8))
             let box = CGRect(x: 1, y: (size.height - h) / 2 + 1, width: size.width - 2, height: h - 2)
-            let path = UIBezierPath(roundedRect: box, cornerRadius: h * 0.28)
+            let path = UIBezierPath(roundedRect: box, cornerRadius: h * (sub == nil ? 0.28 : 0.24))
             color.setFill(); path.fill()
             UIColor.white.setStroke(); path.lineWidth = 1.5; path.stroke()
-            draw(text, box.insetBy(dx: 3, dy: 1), h * 0.6)
+            guard let sub else { draw(text, box.insetBy(dx: 3, dy: 1), h * 0.6); return }
+            let (up, down) = box.insetBy(dx: 3, dy: h * 0.06).divided(atDistance: h * 0.5, from: .minYEdge)
+            draw(text, up, h * 0.46); draw(sub, down, h * 0.32)
         }
     }
 

@@ -16,6 +16,8 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
     private var problem: String?                 // klucz napisu zamiast listy
     private var center: CLLocationCoordinate2D?  // dla tego miejsca ułożono listę
     private var used = ""                        // i dla tych filtrów
+    private var usedKw = 0                       // moc, dla której ułożono listę: cena jest ze złączy od tej mocy
+    private var shownPrice: CarPrice?            // sposób liczenia cen, z którym ją ułożono
     private var shownKm: Int
     private var busy = false, drawn = "", trip: Bool?
     private var quiet = Date.distantPast         // do tej chwili nie przerysowujemy: kierowca ma otwartą kartę stacji
@@ -31,6 +33,12 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
 
     /// Przyciski u góry ekranu na spodzie: Menu, Filtry i – w czasie jazdy – Trasa.
     func tripChanged() {
+        // ceny idą za ustawieniami z telefonu; inna cena = inna kolejność „Najtańszych”
+        let price = CarTripStore.price
+        if let was = shownPrice, was != price, stations != nil, !busy, Date() >= quiet {
+            shownPrice = price
+            if kind == .cheap || (kind != .mine && CarTripStore.filters.order == "price") { search() } else { show() }
+        }
         guard kind == .near, let ui, trip != (CarTripStore.running != nil) else { return }
         trip = CarTripStore.running != nil
         poi.leadingNavigationBarButtons = [CPBarButton(title: ui.text.s("menu")) { [weak ui] _ in if let ui { ui.push(CarMenuScreen(ui)) } }]
@@ -48,10 +56,10 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
         guard let old = stations, problem == nil, !away else { search(); return }
         busy = true
         Task {
-            let fresh = await CarApi.byIds(old.map(\.id)) ?? [] // bez sieci zostaje to, co było
+            let fresh = await CarApi.byIds(old.map(\.id), minKw: usedKw) ?? [] // bez sieci zostaje to, co było
             let by = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), here = ui.place.fresh?.coordinate
             stations = old.map { s in
-                var x = by[s.id].map { s.withOccupancy(of: $0) } ?? s
+                var x = by[s.id].map { s.refreshed($0) } ?? s
                 if case .place = kind { return x } // tu kilometry liczą się od znalezionego miejsca
                 if let c = here { x.distanceKm = CarList.km(c.latitude, c.longitude, s.lat, s.lon) }
                 return x
@@ -78,20 +86,25 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
         busy = true
         let f = CarTripStore.filters
         Task {
+            if !CarTripStore.priceKnown { await ui.prices() } // pierwsze połączenie: od razu ceny jak w telefonie
+            let price = CarTripStore.price
             var at: CLLocationCoordinate2D?, r = CarApi.Reply(), km = f.radius
             if case .place(_, let la, let lo) = kind { at = .init(latitude: la, longitude: lo) } else { at = await ui.place.find(CarTripStore.running) }
             var code: Int?
             if kind == .mine {
                 r = await CarApi.favorites(at)
                 r.stations = Array(r.stations.sorted { $0.distanceKm < $1.distanceKm }.prefix(CarList.maxPins))
+                // serwer wycenia je po najtańszym złączu, także wolnym AC; w aucie wszędzie jest cena szybkiego ładowania
+                let fast = Dictionary((await CarApi.byIds(r.stations.map(\.id)) ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+                r.stations = r.stations.map { s in fast[s.id].map { s.withPrices(of: $0) } ?? s }
                 code = r.code
             } else if let c = at {
                 let sort = kind == .cheap ? "price" : f.order
-                r = await CarApi.nearby(c, radiusKm: km, sort: sort, f)
+                r = await CarApi.nearby(c, radiusKm: km, sort: sort, f, price)
                 r.stations = CarStation.usable(r.stations, max: CarList.maxPins, onlyFree: f.onlyFree)
                 if r.code == 200, r.stations.isEmpty, km < CarList.farKm {
                     km = CarList.farKm
-                    r = await CarApi.nearby(c, radiusKm: km, sort: sort, f)
+                    r = await CarApi.nearby(c, radiusKm: km, sort: sort, f, price)
                     r.stations = CarStation.usable(r.stations, max: CarList.maxPins, onlyFree: f.onlyFree)
                 }
                 code = r.code
@@ -102,7 +115,7 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
             // Po zmianie filtrów już nie – byłaby nieprawdą.
             if p == "noNet" || p == "noPosition", used == f.key, stations?.isEmpty == false { return }
             let first = stations == nil
-            problem = p; stations = r.stations; center = at; used = f.key; shownKm = km
+            problem = p; stations = r.stations; center = at; used = f.key; shownKm = km; usedKw = kind == .mine ? 0 : f.power; shownPrice = price
             show()
             // spod Menu brak listy trzeba powiedzieć wprost; na spodzie wystarcza napis u góry (okno przeszkadzałoby w jeździe)
             if first, let p, kind != .near, ui.isTop(self) { ui.message(p) { [weak ui] in ui?.back() } }
@@ -124,14 +137,14 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
         poi.title = problem.map { $0 == "none" ? x.s("noneShort") : x.s($0).components(separatedBy: ". ")[0] } ?? x.listTitle(kind, CarTripStore.filters, shownKm: shownKm)
         var place = false
         if case .place = kind { place = true }
-        let rows = list.map { s in (s, x.nearbyLines(s, price, fromPlace: place), x.pin(s, price)) }
+        let rows = list.map { s in (s, x.nearbyLines(s, price, fromPlace: place), x.pin(s, price), x.pinSub(s, price)) }
         // to samo na ekranie = nie ruszamy mapy
         let now = rows.map { "\($0.0.id)|\($0.1.0)|\($0.1.1)|\($0.2)|\($0.0.state)" }.joined(separator: "\n")
         if now == drawn && !list.isEmpty { return }
         drawn = now
-        poi.setPointsOfInterest(rows.map { s, lines, label in
-            ui.point(s.name, s.lat, s.lon, lines, label: label, color: CarPin.color(s)) { [weak ui] in
-                if let ui { ui.push(CarStationScreen(ui, s.id, s.name, s.lat, s.lon, s)) }
+        poi.setPointsOfInterest(rows.map { [usedKw] s, lines, label, sub in
+            ui.point(s.name, s.lat, s.lon, lines, label: label, sub: sub, color: CarPin.color(s)) { [weak ui] in
+                if let ui { ui.push(CarStationScreen(ui, s.id, s.name, s.lat, s.lon, s, minKw: usedKw)) }
             }
         }, selectedIndex: NSNotFound)
     }

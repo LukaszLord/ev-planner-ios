@@ -150,9 +150,11 @@ struct CarPlan {
             guard let name = CarJson.str(s, "name"), let lat = CarJson.num(s, "lat"), let lon = CarJson.num(s, "lon") else { continue }
             let cc = CarJson.str(s, "country"), has = s["priceKnown"] is NSNumber ? CarJson.flag(s, "priceKnown") : true
             let cost = price.pick(CarJson.num(s, "costNet"), CarJson.num(s, "costGross"), cc) // bez ceny: szacunek planera
-            let kwh = has ? price.pick(CarJson.num(s, "pricePerKwhNet"), CarJson.num(s, "pricePerKwhGross"), cc) : nil
+            var kwh = has ? price.pick(CarJson.num(s, "pricePerKwhNet"), CarJson.num(s, "pricePerKwhGross"), cc) : nil
             if let cost { sum += cost } else { known = false }
             if !has { r.about = true }
+            // jak PriceView.StopPrice w telefonie: „cena realna” = cały koszt postoju na 1 kWh, który trafi do baterii
+            if kwh != nil, price.real, let cost, let into = CarJson.num(s, "batteryKwh"), into > 0 { kwh = CarPrice.round2(cost / into) }
             var p = CarTrip.Stop()
             p.id = CarJson.int(s, "stationId") ?? 0; p.name = name; p.lat = lat; p.lon = lon
             p.km = CarJson.num(s, "alongKm")

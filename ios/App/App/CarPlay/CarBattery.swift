@@ -263,7 +263,15 @@ struct CarBattery {
         let min = (o.along[i] - along) / max(30, CarBattery.leg(b, along)[4]) * 60
         return min <= CarBattery.heatFromMin && min >= CarBattery.heatToMin ? min : 0
     }
-    /// Przypomnienie do powiedzenia teraz; nil = nic. Pada raz na ładowarkę.
+    /// Nowa trasa w trakcie jazdy (ponowne „Jedź” albo „Wyślij do auta”): grzanie raz na postój, także gdy zmieniła się ładowarka
+    /// (live.js: carryTold). Na trwającym ładowaniu grzanie z poprzedniego odcinka się skończyło: następny postój dostaje własne.
+    static func carryHeat(_ was: CarTrip, _ now: inout CarTrip, at: Double) {
+        guard let a = was.ahead.first, let b = now.ahead.first, a.id > 0, was.heatId == a.id else { return }
+        if at - was.at > heatFromMin * 60_000 { return } // porzucona trasa sprzed godziny to nie ta sama jazda
+        if let since = a.since, since > 0, at - since >= chargeMs { return }
+        now.heatId = b.id
+    }
+    /// Przypomnienie do powiedzenia teraz; nil = nic. Pada raz na postój.
     mutating func heat(_ o: CarOwnTrip, _ x: CarText) -> String? {
         guard heatToSay else { return nil }
         heatToSay = false
