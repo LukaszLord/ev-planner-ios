@@ -191,6 +191,22 @@ struct CarText {
         return CarText.join(name, "\(shownKm) km", f.power > 0 ? s("fromKw", f.power) : nil, f.onlyFree ? s("onlyFreeShort") : nil)
     }
 
+    /// „1 postój”, „2 postoje”, „5 postojów”
+    func halts(_ n: Int) -> String {
+        let few = ["pl", "uk"].contains(lang) && 2...4 ~= n % 10 && !(12...14 ~= n % 100)
+        let one = n == 1 || (lang == "uk" && n % 10 == 1 && n % 100 != 11) || (lang == "fr" && n == 0)
+        return s(one ? "haltsOne" : few ? "haltsFew" : "haltsMany", n)
+    }
+
+    /// „CCS2 · Orlen · do 2,00 zł/kWh” – inne filtry z aplikacji na ekran Filtry.
+    func phoneFilters(_ f: CarFilters.Phone, _ price: CarPrice) -> String {
+        let types = [("ccs2", "CCS2"), ("chademo", "CHAdeMO"), ("type2", "Type 2")].filter { f.plugs.contains($0.0) }.map(\.1)
+        let t = CarText.join(f.plugs.contains("current=ac") ? "AC" : nil, types.joined(separator: " · "), f.net, f.cable ? s("phCable") : nil, f.always ? "24/7" : nil,
+                             f.maxPrice > 0 ? s("phMax", perKwh(f.maxPrice, price.sym)) : nil,
+                             f.maxCost > 0 ? "10→80 %: " + s("phMax", money0(f.maxCost, price.sym)) : nil)
+        return t.isEmpty ? s("phNone") : t
+    }
+
     /// Pozycje do wyboru w Filtrach.
     func powerName(_ kw: Int) -> String { kw == 0 ? s("anyPower") : s("fromKw", kw) }
     func orderName(_ o: String) -> String { s(["price": "orderPrice", "power": "orderPower"][o] ?? "orderNear") }

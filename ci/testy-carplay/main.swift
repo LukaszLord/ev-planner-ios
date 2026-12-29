@@ -163,13 +163,13 @@ for k in CarStrings.all.keys { check("CP08 nieużywany \(k)", src.contains("\"\(
 
 // ---------------- CP09: filtry ----------------
 var f = CarFilters()
-eq("CP09 domyślne", f.key, "30|0|distance|false")
+eq("CP09 domyślne", f.key, "30|0|distance|false|&current=dc")
 for r in CarFilters.radii { for k in CarFilters.powers { for o in CarFilters.orders { for w in [true, false] {
     f.radius = r; f.power = k; f.order = o; f.onlyFree = w
-    eq("CP09 zapis i odczyt", CarFilters(f.key), f)
+    eq("CP09 zapis i odczyt", CarFilters(f.saved), f)
 } } } }
-for z in ["", "x", "7|0|distance|true|1", "||||"] { eq("CP09 zły zapis", CarFilters(z), CarFilters()) }
-eq("CP09 nieznane wartości = domyślne", CarFilters("33|77|cena|true").key, "30|0|distance|true")
+for z in ["", "x", "7|0|distance|true|1|2", "|||"] { eq("CP09 zły zapis", CarFilters(z), CarFilters()) }
+eq("CP09 nieznane wartości = domyślne", CarFilters("33|7777|cena|true").saved, "30|0|distance|true|true")
 eq("CP09 tytuł", pl.listTitle(.near, CarFilters(), shownKm: 30), "W pobliżu · 30 km")
 eq("CP09 tytuł z filtrami", pl.listTitle(.near, CarFilters("50|150|power|true"), shownKm: 100), "Najmocniejsze · 100 km · od 150 kW · wolne")
 eq("CP09 najtańsze", pl.listTitle(.cheap, CarFilters("20|0|power|false"), shownKm: 20), "Najtańsze · 20 km")
@@ -237,8 +237,8 @@ func plan(_ more: [String: Any] = [:], _ p: CarPrice = std, _ x: CarText = pl) -
 eq("CP13 ostatnie cele", CarPlan.recent(me).map(\.name), ["Gdańsk", "Łomża"]); eq("CP13 opis celu", gdansk.detail, "Polska")
 check("CP13 bez ustawień", CarPlan.recent([:]).isEmpty && !CarPlan.hasCar([:]) && CarPlan.hasCar(me))
 let p13 = plan(), rows13 = pl.planRows(p13, busy: false, error: nil, std), cheap = p13.variants[0]!
-eq("CP13 wiersze", rows13.map { nb($0.title) }, ["Najtańsza · 49 zł · postoje: 1", "Najszybsza · 68 zł · postoje: 1", "Inna droga"]); eq("CP13 co można otworzyć", rows13.map(\.variant), [0, 1, nil])
-eq("CP13 najtańsza", nb(rows13[0].detail), "4 h 06 min · przyjazd \(CarText.clock(cheap.arrival)) · 298 km")
+eq("CP13 wiersze", rows13.map { nb($0.title) }, ["Najtańsza · 49 zł · 1 postój", "Najszybsza · 68 zł · 1 postój", "Inna droga"]); eq("CP13 co można otworzyć", rows13.map(\.variant), [0, 1, nil])
+eq("CP13 najtańsza", nb(rows13[0].detail), "4 h 06 min · \(CarText.clock(cheap.arrival)) · meta 15 %")
 check("CP13 najszybsza", nb(rows13[1].detail).hasPrefix("3 h 48 min") && rows13.allSatisfy { !$0.detail.contains("\n") && $0.more == nil }, rows13[1].detail)
 eq("CP13 innej drogi nie ma", rows13[2].detail, "Innej sensownej drogi nie ma")
 let card = pl.variantRows(cheap, std, live: [:])
@@ -253,7 +253,7 @@ eq("CP13 cena w euro", nb(pl.planRows(plan([:], eur), busy: false, error: nil, e
 var many = cheap; many.trip!.trip.stops = Array(repeating: cheap.stops[0], count: 7)
 check("CP13 dużo postojów mieści się w szablonie", pl.variantRows(many, std, live: [:]).count == 9 && pl.variantRows(many, std, live: [:])[7].detail == "+2")
 var bez = cheap; bez.trip!.trip.stops = []
-eq("CP13 bez ładowań", [pl.variantRows(bez, std, live: [:])[1].detail, pl.planRows(CarPlan(variants: [bez, nil, nil]), busy: false, error: nil, std)[0].title], ["Bez ładowania do mety", "Najtańsza · postoje: 0"])
+eq("CP13 bez ładowań", [pl.variantRows(bez, std, live: [:])[1].detail, pl.planRows(CarPlan(variants: [bez, nil, nil]), busy: false, error: nil, std)[0].title], ["Bez ładowania do mety", "Najtańsza · bez ładowania"])
 var nieznana = (planJson["variants"] as! [[String: Any]]); var ns = nieznana[1]["stops"] as! [[String: Any]]; ns[0]["priceKnown"] = false; nieznana[1]["stops"] = ns
 let nc = plan(["variants": nieznana])
 check("CP13 nieznana cena: szacunek planera", pl.planRows(nc, busy: false, error: nil, std)[0].title.contains(" · ~49") && nc.variants[0]!.trip!.trip.total!.hasPrefix("~49") && nc.variants[0]!.stops[0].cost!.hasPrefix("~49") && nc.variants[0]!.stops[0].price == nil)
@@ -561,6 +561,58 @@ for (minut, grzanie) in [(1.0, 6), (10, nil as Int?)] { // zmiana w czasie łado
 }
 var stara = zimna(5, "Alfa").trip, nowa = stara; stara.heatId = 5; stara.at = 1000
 CarBattery.carryHeat(stara, &nowa, at: 1000 + 3_600_000); eq("CP23 porzucona trasa", nowa.heatId, nil); CarBattery.carryHeat(stara, &nowa, at: 61_000); eq("CP23 ta sama jazda", nowa.heatId, 5)
+
+// ---------------- CP24: zmiany z aplikacji od razu w aucie (Android Auto 1.1.10–1.1.11, jak AA96–AA107) ----------------
+// AA96: filtry mapy ustawione w aplikacji; pytanie do serwera ma te same pola co w Android Auto
+var f24 = CarFilters()
+check("CP24 pierwszy filtr z konta", f24.account(["minKw": 50, "current": "", "sort": "distance"]) && f24.power == 50 && f24.plugs == CarFilters.dc && !f24.narrowed && !f24.phone.any)
+let pelny: [String: Any] = ["minKw": 200, "current": "dc", "ccs2": true, "availableOnly": true, "open24h": true, "operator": " Orlen & Co ", "maxPrice": 2.5, "maxSessionCost": 100, "sort": "price"]
+check("CP24 pełny filtr", f24.account(pelny) && f24.power == 200 && f24.onlyFree && f24.order == "price")
+eq("CP24 pytanie do serwera", f24.plugs + f24.rest, "&current=dc&connectors=ccs2&open24h=true&operator=Orlen%20%26%20Co&maxPrice=2.5&maxSessionCost=100.0")
+eq("CP24 wiersz w Filtrach", nb(pl.phoneFilters(f24.phone, std)), "CCS2 · Orlen & Co · 24/7 · do 2,50 zł/kWh · 10→80 %: do 100 zł"); eq("CP24 w euro", nb(pl.phoneFilters(f24.phone, eur)).contains("do 2,50 €/kWh"), true)
+eq("CP24 moc spoza listy auta", f24.powerChoices, [0, 50, 100, 150, 200, 250]); eq("CP24 tytuł", pl.listTitle(.near, f24, shownKm: 30), "Najtańsze · 30 km · od 200 kW · wolne")
+eq("CP24 zapis i odczyt", CarFilters(f24.saved, phone: pelny), f24); eq("CP24 zapis sprzed przełącznika", CarFilters("50|150|price|true").phoneOn, true)
+f24.phoneOn = false; check("CP24 wyłączone w aucie", f24.plugs == CarFilters.dc && f24.rest.isEmpty && !f24.narrowed && f24.phone.any); eq("CP24 wyłączone po zapisie", CarFilters(f24.saved, phone: pelny), f24)
+check("CP24 ruszone w aplikacji: znowu działają", f24.account(["minKw": NSNull(), "chademo": true, "sort": "time"]) && f24.phoneOn && f24.order == "power" && f24.power == 0 && !f24.onlyFree && pl.phoneFilters(f24.phone, std) == "CHAdeMO")
+// AA98: wygrywa ostatnia zmiana danego filtra
+f24 = CarFilters(); _ = f24.account(["minKw": 50]); f24.power = 150; f24.order = "price"; f24.radius = 50
+check("CP24 to samo z konta nie cofa auta", !f24.account(["minKw": 50]) && f24.power == 150)
+check("CP24 tylko zmienione pole", f24.account(["minKw": 50, "availableOnly": true]) && f24.power == 150 && f24.order == "price" && f24.onlyFree && f24.radius == 50)
+check("CP24 moc ruszona w aplikacji", f24.account(["minKw": 100, "availableOnly": true]) && f24.power == 100)
+for (filtr, plugs) in [(["current": "ac"], "&current=ac"), (["type2": true], "&current=ac&connectors=type2"), (["type2": true, "ccs2": true, "withCable": true], "&current=dc&connectors=ccs2&withCable=true"),
+                       (["ccs2": true, "chademo": true], "&current=dc&connectors=ccs2,chademo"), (["type2": true, "current": "dc"], "&current=dc"), ([:], CarFilters.dc)] as [([String: Any], String)] {
+    eq("CP24 złącza \(filtr)", CarFilters.Phone(filtr).plugs, plugs)
+}
+eq("CP24 bez filtrów", pl.phoneFilters(.init(), std), "brak"); eq("CP24 wolne z kablem", pl.phoneFilters(.init(["type2": true, "withCable": true]), std), "AC · Type 2 · z kablem")
+check("CP24 śmieci z konta", CarFilters.Phone(["minKw": -5, "maxPrice": "x", "operator": 7, "sort": "?"]) == CarFilters.Phone())
+var siec = CarFilters(); _ = siec.account(["operator": "Łąka"]); check("CP24 polskie litery w pytaniu", siec.rest.allSatisfy(\.isASCII), siec.rest)
+eq("CP24 nic nie pasuje", CarList.problem(.near, code: 200, empty: true, allowed: true, siec), "nonePhone"); siec.phoneOn = false; eq("CP24 nic nie ma", CarList.problem(.near, code: 200, empty: true, allowed: true, siec), "none")
+// AA106: tryb Smart
+func konto24(_ s: [String: Any], smart: Bool = false) -> [String: Any] { ["smartDefault": smart, "settings": s] }
+let pelnyOrlen: [String: Any] = ["minKw": 150, "operator": "Orlen", "sort": "price"]
+var smart = CarFilters(); _ = smart.account(CarFilters.shown(konto24(["filter": pelnyOrlen]))!); check("CP24 Pełny", smart.power == 150 && smart.rest == "&operator=Orlen")
+check("CP24 Smart bez filtrów", smart.account(CarFilters.shown(konto24(["filter": pelnyOrlen, "appMode": "smart"]))!) && smart.power == 50 && smart.rest.isEmpty && smart.order == "distance")
+check("CP24 z powrotem Pełny", smart.account(CarFilters.shown(konto24(["filter": pelnyOrlen, "appMode": "full"]))!) && smart.power == 150 && smart.order == "price")
+eq("CP24 domyślny tryb konta", [CarJson.num(CarFilters.shown(konto24(["filter": pelnyOrlen], smart: true))!, "minKw"), CarJson.num(CarFilters.shown(konto24(["filter": pelnyOrlen, "appMode": "full"], smart: true))!, "minKw")], [50, 150])
+check("CP24 konto bez filtra i gość", CarFilters.shown(konto24([:])) == nil && CarFilters.shown([:]) == nil)
+// AA99, AA105, AA107: co unieważnia ceny, a co policzoną trasę
+func inne(_ zmien: (inout [String: Any]) -> Void) -> [String: Any] { var m = me, s = me["settings"] as! [String: Any]; zmien(&s); m["settings"] = s; return m }
+for (co, m, ceny, trasa) in [("nic", me, false, false), ("filtr", inne { $0["filter"] = pelnyOrlen }, false, false), ("abonament", inne { $0["subscriptions"] = [["operator": "Ionity"]] }, true, true),
+        ("auto", inne { $0["activeVehicle"] = "id4" }, true, true), ("prędkość", inne { var p = $0["planner"] as! [String: Any]; p["highwaySpeedKmh"] = 110; $0["planner"] = p }, false, true)] {
+    var k = CarAccount(); let raz = k.read(me), dwa = k.read(m), trzy = k.read(m)
+    check("CP24 konto: \(co)", !raz.prices && !raz.plan && dwa.prices == ceny && dwa.plan == trasa && !trzy.prices && !trzy.plan, "\(dwa)")
+}
+var k24 = CarAccount(), opcje = CarOptions(); _ = k24.read(me); let przyczepa = opcje.setLoad(me, roof: false, trailer: "caravan"); check("CP24 przyczepa", k24.read(przyczepa).plan)
+_ = k24.read(me); k24.saved(); let poSwoim = k24.read(przyczepa); check("CP24 zapis z auta to nie zmiana z aplikacji", !poSwoim.plan && !poSwoim.prices)
+
+// ---------------- CP25: krótsze wiersze tras (Android Auto 1.1.16) ----------------
+eq("CP25 polska odmiana", [1, 2, 4, 5, 12, 22, 25].map(pl.halts), ["1 postój", "2 postoje", "4 postoje", "5 postojów", "12 postojów", "22 postoje", "25 postojów"])
+eq("CP25 ukraińska odmiana", [1, 3, 5, 21].map(CarText("uk").halts), ["1 зупинка", "3 зупинки", "5 зупинок", "21 зупинка"]); eq("CP25 bez „few”", [1, 2, 5].map(CarText("en").halts), ["1 stop", "2 stops", "5 stops"])
+for l in CarStrings.languages { // najdłuższa rozsądna trasa mieści się w jednej linijce małego ekranu
+    let x = CarText(l); var dlugi = cheap; dlugi.total = 12 * 60 + 48; dlugi.arrivalSoc = 34
+    let w = x.planRows(CarPlan(variants: [dlugi, nil, nil]), busy: false, error: nil, std)[0]; check("CP25 \(l) mieści się", w.detail.count <= CarText.lineChars + 2, "\(w.detail.count) \(w.detail)")
+    check("CP25 \(l) procent na mecie", w.detail.contains("34 %") && !w.title.contains("0 "), w.title)
+}
 
 print("Testy CarPlay: \(ok) dobrze, \(bad) źle")
 exit(bad == 0 ? 0 : 1)

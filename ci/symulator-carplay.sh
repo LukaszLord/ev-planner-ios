@@ -102,6 +102,11 @@ if grep -q pokaz "$OUT/serwer.log"; then
   co karta; foto 15-karta
   co w-dol; co menu; co "stuknij Najtańsze" 6; foto 16-najtansze
   co w-dol; co menu; co "stuknij Filtry"; foto 17-filtry
+  # filtr zmieniony w aplikacji: otwarty ekran Filtry i lista mają się zmienić same (konto pytane co 15 s)
+  konto() { curl -s -G --data-urlencode "filter=$1" "http://localhost:8123/konto" >/dev/null; sleep "${2:-20}"; }
+  konto '{"minKw":100,"ccs2":true,"maxPrice":2.8,"sort":"price"}'; foto 18-filtry-z-aplikacji
+  co w-dol 8; foto 19-lista-po-filtrach-z-aplikacji
+  konto '{"minKw":50,"operator":"Nieznana"}' 24; foto 20-nic-nie-pasuje
 fi
 tail -40 "$OUT/serwer.log"; kill $SERWER
 

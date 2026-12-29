@@ -285,14 +285,15 @@ extension CarText {
     func batteryLine(_ b: CarPlan.Battery?) -> String { CarText.join(battery(b), b == nil || b!.live ? nil : s("planCheck")) }
 
     /// Zawsze trzy wiersze: liczenie, wynik albo powód, dla którego wyniku nie ma. Pod tytułem CarPlay pokazuje tylko jedną linijkę
-    /// (zdjęcie z 28.12), dlatego koszt i liczba postojów są w tytule, a bateria na mecie na karcie wariantu.
+    /// (zdjęcie z 28.12), dlatego koszt i liczba postojów są w tytule.
     func planRows(_ plan: CarPlan?, busy: Bool, error: String?, _ price: CarPrice) -> [PlanRow] {
         var said: String?
         return CarPlan.names.enumerated().map { k, name in
             let v = busy ? nil : plan?.variants[k]
             if let v, v.ok {
-                return PlanRow(title: CarText.join(s(name), planCost(v, price), s("planStops", v.stops.count)),
-                               detail: CarText.join(min(v.total), s("arrival", CarText.clock(v.arrival)), km(v.km)), variant: k, more: nil)
+                // jak w Android Auto 1.1.16: bateria na mecie od razu na liście, a „bez ładowania” zamiast „postoje: 0”; kilometry są na karcie wariantu
+                return PlanRow(title: CarText.join(s(name), v.stops.isEmpty ? s("planFree") : planCost(v, price), v.stops.isEmpty ? nil : halts(v.stops.count)),
+                               detail: CarText.join(min(v.total), CarText.clock(v.arrival), s("planGoal", CarText.pct(v.arrivalSoc))), variant: k, more: nil)
             }
             let why = busy ? s("planBusy") : error ?? (v != nil ? v!.error ?? s("planFailed") : s(plan?.locked[k] == true ? "planLocked" : "planNone"))
             defer { said = why }

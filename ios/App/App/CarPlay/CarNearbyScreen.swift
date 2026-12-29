@@ -17,6 +17,9 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
     private var center: CLLocationCoordinate2D?  // dla tego miejsca ułożono listę
     private var used = ""                        // i dla tych filtrów
     private var usedKw = 0                       // moc, dla której ułożono listę: cena jest ze złączy od tej mocy
+    private var usedPlugs = CarFilters.dc        // i z tych złączy
+    private var again = false                    // w aplikacji zmieniono abonament albo auto: lista od nowa, gdy tylko można
+    private var seenSaves = 0                    // po którym zapisie w aplikacji ułożono „Moje stacje”
     private var shownPrice: CarPrice?            // sposób liczenia cen, z którym ją ułożono
     private var shownKm: Int
     private var busy = false, drawn = "", trip: Bool?
@@ -39,6 +42,8 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
             shownPrice = price
             if kind == .cheap || (kind != .mine && CarTripStore.filters.order == "price") { search() } else { show() }
         }
+        // filtry albo gwiazdki ruszone w aplikacji: nowa lista bez dotykania ekranu (gdy na wierzchu jest inny ekran, zrobi to powrót)
+        if stations != nil, !busy, Date() >= quiet, ui?.isTop(self) == true, kind == .mine ? seenSaves != ui?.saves : used != CarTripStore.filters.key { search() }
         guard kind == .near, let ui, trip != (CarTripStore.running != nil) else { return }
         trip = CarTripStore.running != nil
         poi.leadingNavigationBarButtons = [CPBarButton(title: ui.text.s("menu")) { [weak ui] _ in if let ui { ui.push(CarMenuScreen(ui)) } }]
@@ -47,16 +52,23 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
         poi.trailingNavigationBarButtons = right
     }
 
+    /// Inny abonament albo auto: „Najtańsze” układają się wtedy inaczej, więc lista od nowa, a nie same liczby.
+    func pricesChanged() {
+        again = true
+        if ui?.isTop(self) == true, stations != nil, !busy, Date() >= quiet { search() }
+    }
+
     // MARK: - dane
 
     func refresh() {
         guard !busy, let ui else { return }
         if stations != nil, kind != .mine, used != CarTripStore.filters.key { quiet = .distantPast; search(); return }
         guard Date() >= quiet else { return }
-        guard let old = stations, problem == nil, !away else { search(); return }
+        // „Moje stacje” zawsze od nowa: gwiazdki mogły dojść albo zniknąć w aplikacji
+        guard let old = stations, problem == nil, !away, !again, kind != .mine else { search(); return }
         busy = true
         Task {
-            let fresh = await CarApi.byIds(old.map(\.id), minKw: usedKw) ?? [] // bez sieci zostaje to, co było
+            let fresh = await CarApi.byIds(old.map(\.id), minKw: usedKw, plugs: usedPlugs) ?? [] // bez sieci zostaje to, co było
             let by = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), here = ui.place.fresh?.coordinate
             stations = old.map { s in
                 var x = by[s.id].map { s.refreshed($0) } ?? s
@@ -83,10 +95,10 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
 
     private func search() {
         guard !busy, let ui else { return }
-        busy = true
-        let f = CarTripStore.filters
+        busy = true; again = false; seenSaves = ui.saves
         Task {
-            if !CarTripStore.priceKnown { await ui.prices() } // pierwsze połączenie: od razu ceny jak w telefonie
+            if !CarTripStore.priceKnown { await ui.account() } // pierwsze połączenie: od razu ceny i filtry jak w aplikacji
+            let f = CarTripStore.filters
             let price = CarTripStore.price
             var at: CLLocationCoordinate2D?, r = CarApi.Reply(), km = f.radius
             if case .place(_, let la, let lo) = kind { at = .init(latitude: la, longitude: lo) } else { at = await ui.place.find(CarTripStore.running) }
@@ -115,11 +127,12 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
             // Po zmianie filtrów już nie – byłaby nieprawdą.
             if p == "noNet" || p == "noPosition", used == f.key, stations?.isEmpty == false { return }
             let first = stations == nil
-            problem = p; stations = r.stations; center = at; used = f.key; shownKm = km; usedKw = kind == .mine ? 0 : f.power; shownPrice = price
+            problem = p; stations = r.stations; center = at; used = f.key; shownKm = km; shownPrice = price
+            usedKw = kind == .mine ? 0 : f.power; usedPlugs = kind == .mine ? CarFilters.dc : f.plugs
             show()
             // spod Menu brak listy trzeba powiedzieć wprost; na spodzie wystarcza napis u góry (okno przeszkadzałoby w jeździe)
             if first, let p, kind != .near, ui.isTop(self) { ui.message(p) { [weak ui] in ui?.back() } }
-            if used != CarTripStore.filters.key { search() } // filtry zmienione w trakcie szukania
+            if again || (kind != .mine && used != CarTripStore.filters.key) { search() } // coś zmienione w trakcie szukania
         }
     }
 
@@ -142,9 +155,9 @@ final class CarNearbyScreen: NSObject, CarScreen, CPPointOfInterestTemplateDeleg
         let now = rows.map { "\($0.0.id)|\($0.1.0)|\($0.1.1)|\($0.2)|\($0.0.state)" }.joined(separator: "\n")
         if now == drawn && !list.isEmpty { return }
         drawn = now
-        poi.setPointsOfInterest(rows.map { [usedKw] s, lines, label, sub in
+        poi.setPointsOfInterest(rows.map { [usedKw, usedPlugs] s, lines, label, sub in
             ui.point(s.name, s.lat, s.lon, lines, label: label, sub: sub, color: CarPin.color(s)) { [weak ui] in
-                if let ui { ui.push(CarStationScreen(ui, s.id, s.name, s.lat, s.lon, s, minKw: usedKw)) }
+                if let ui { ui.push(CarStationScreen(ui, s.id, s.name, s.lat, s.lon, s, minKw: usedKw, plugs: usedPlugs)) }
             }
         }, selectedIndex: NSNotFound)
     }

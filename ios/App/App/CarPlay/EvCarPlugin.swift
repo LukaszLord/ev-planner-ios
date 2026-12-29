@@ -4,6 +4,7 @@
 // Na Androidzie jest wtyczka o tej samej nazwie i metodzie, więc strona ma jeden kod dla obu telefonów.
 
 import Capacitor
+import WebKit
 
 @objc(EvCarPlugin)
 class EvCarPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -50,6 +51,34 @@ class EvCarPlugin: CAPPlugin, CAPBridgedPlugin {
 }
 
 /// Okno aplikacji z naszą wtyczką (Capacitor sam znajduje tylko wtyczki z paczek npm).
-class EvBridgeViewController: CAPBridgeViewController {
-    override func capacitorDidLoad() { bridge?.registerPluginInstance(EvCarPlugin()) }
+/// Podgląda też, kiedy strona zapisała coś na koncie (filtry, ceny, auto, gwiazdka), żeby ekran auta miał to od razu, a nie po 15 sekundach.
+/// Na Androidzie robi to MainActivity (watchSaves); iOS nie pokazuje zapytań WebView, dlatego mały skrypt w stronie czeka na odpowiedź
+/// serwera i daje sam znak, bez treści. Zapytanie idzie bez zmian.
+class EvBridgeViewController: CAPBridgeViewController, WKScriptMessageHandler {
+    static let watchSaves = """
+    (function () {
+      var send = window.fetch;
+      window.fetch = function (what, how) {
+        var answer = send.apply(this, arguments);
+        try {
+          var method = ((how && how.method) || (what && what.method) || 'GET').toUpperCase();
+          var path = new URL((what && what.url) || String(what), location.href).pathname;
+          if (method !== 'GET' && path.indexOf('/api/me/') === 0)
+            answer.then(function () { window.webkit.messageHandlers.evCarSaved.postMessage(1); }).catch(function () { });
+        } catch (e) { }
+        return answer;
+      };
+    })();
+    """
+
+    override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(EvCarPlugin())
+        guard let page = bridge?.webView?.configuration.userContentController else { return }
+        page.addUserScript(WKUserScript(source: EvBridgeViewController.watchSaves, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        page.add(self, name: "evCarSaved") // okno żyje tak długo jak aplikacja
+    }
+
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        NotificationCenter.default.post(name: CarTripStore.saved, object: nil)
+    }
 }

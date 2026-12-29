@@ -9,6 +9,8 @@ enum CarTripStore {
     static let changed = Notification.Name("EvCarTripChanged")
     /// Przyszła trasa z planera w telefonie: ekran auta sam otwiera „Trasę”.
     static let sent = Notification.Name("EvCarTripSent")
+    /// Aplikacja w tym telefonie właśnie zapisała coś na koncie (filtry, ceny, auto, gwiazdka…) – zob. EvBridgeViewController.
+    static let saved = Notification.Name("EvCarSaved")
     /// Telefon połączył się z CarPlay albo rozłączył (CarPlaySceneDelegate.connected).
     static let linkChanged = Notification.Name("EvCarLinkChanged")
     /// Cała trasa z planera to setki kB (linia drogi przez pół Europy).
@@ -117,10 +119,29 @@ enum CarTripStore {
         get { !d.bool(forKey: "evp_car_quiet") }
         set { d.set(!newValue, forKey: "evp_car_quiet") }
     }
-    /// Filtry „W pobliżu” ustawiane w aucie; osobne od filtrów mapy w aplikacji.
+    /// Filtry „W pobliżu”: z auta i z mapy w aplikacji (zob. CarFilters).
     static var filters: CarFilters {
-        get { CarFilters(d.string(forKey: "evp_car_filters")) }
-        set { d.set(newValue.key, forKey: "evp_car_filters") }
+        get { CarFilters(d.string(forKey: "evp_car_filters"), phone: CarJson.object(d.string(forKey: "evp_car_phone"))) }
+        set { d.set(newValue.saved, forKey: "evp_car_filters") }
+    }
+    /// Filtry mapy z konta (GET /api/me); true = lista w aucie ma się ułożyć od nowa.
+    static func accountFilters(_ me: [String: Any]) -> Bool {
+        guard let new = CarFilters.shown(me), let j = (try? JSONSerialization.data(withJSONObject: new)).flatMap({ String(data: $0, encoding: .utf8) }) else { return false }
+        var f = filters
+        let news = f.account(new)
+        filters = f
+        d.set(j, forKey: "evp_car_phone")
+        return news
+    }
+    /// Język z konta, gdy zmienił się tam od poprzedniego razu (także na innym urządzeniu); pierwszy odczyt tylko go zapamiętuje, bo język
+    /// tego telefonu podaje sama aplikacja. true = ekrany mają przejść na nowy.
+    static func accountLang(_ me: [String: Any]) -> Bool {
+        guard let l = CarJson.str(CarPlan.settings(me), "lang"), CarStrings.languages.contains(l), l != d.string(forKey: "evp_car_account_lang") else { return false }
+        let first = d.string(forKey: "evp_car_account_lang") == nil && lang != nil
+        d.set(l, forKey: "evp_car_account_lang")
+        guard !first, l != lang else { return false }
+        lang = l
+        return true
     }
     /// Czy znamy już ustawienia cen (choćby z poprzedniej jazdy).
     static var priceKnown: Bool { d.string(forKey: "evp_car_price") != nil }

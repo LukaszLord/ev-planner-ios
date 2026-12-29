@@ -66,7 +66,7 @@ final class CarPlanScreen: CarScreen {
     private static let oldMs = 10 * 60_000.0
 
     private let list: CPListTemplate, to: CarSpot
-    private var counted = 0.0
+    private var counted = 0.0, countedNo = 0 // kiedy i przy jakim stanie konta policzono trasę
     private weak var ui: CarUI?
     /// Konto z naniesionymi zmianami z ekranu auta; nil = jeszcze nieodczytane albo bez auta.
     private(set) var me: [String: Any]?
@@ -85,6 +85,8 @@ final class CarPlanScreen: CarScreen {
     /// Plan sam się nie zmienia, liczymy raz. Po dłuższej jeździe (powrót strzałką z „Trasy”) od nowa: z miejsca, gdzie auto teraz jest.
     func refresh() {
         guard ui?.isTop(self) == true else { return }
+        // w aplikacji zmieniono auto, ustawienia planera, abonament albo sposób liczenia cen: trasa jeszcze raz, z nowym kontem
+        if !busy, !dirty, edits.isEmpty, me != nil, countedNo != ui?.planNo { me = nil; count(after: 0); return }
         if dirty { count(after: CarPlanScreen.settleNs); return }
         guard work == nil || (!busy && CarTrip.nowMs() - counted >= CarPlanScreen.oldMs) else { return }
         if work != nil { me = nil; battery = nil }
@@ -92,7 +94,8 @@ final class CarPlanScreen: CarScreen {
     }
     var batteryText: String { ui?.text.battery(battery) ?? "" }
     func text(_ n: CarOptions.Num) -> String { ui?.text.number(n, me, maxKmh: busy ? nil : plan?.maxKmh) ?? "" }
-    func tripChanged() { }
+    func tripChanged() { if countedNo != ui?.planNo { refresh() } }
+    func pricesChanged() { } // to samo zgłasza planNo
 
     // ---------------- zmiany z ekranów obok ----------------
 
@@ -117,7 +120,7 @@ final class CarPlanScreen: CarScreen {
 
     private func count(after ns: UInt64) {
         work?.cancel()
-        busy = true; error = nil
+        busy = true; error = nil; countedNo = ui?.planNo ?? 0
         show()
         work = Task { [weak self] in
             if ns > 0 { try? await Task.sleep(nanoseconds: ns) }
@@ -139,7 +142,7 @@ final class CarPlanScreen: CarScreen {
             let saved = await edits.save(ask)
             if Task.isCancelled { return nil } // zmiany zostają i zapisze je następne liczenie
             // gdy zapis się nie uda, ta trasa i tak liczy się z tym, co widać na ekranie
-            if let saved { me = saved; edits = CarOptions() } else { unsaved = true }
+            if let saved { me = saved; edits = CarOptions(); ui.planSaved() } else { unsaved = true }
         }
         if me == nil {
             let r = await CarApi.ask("/api/me")

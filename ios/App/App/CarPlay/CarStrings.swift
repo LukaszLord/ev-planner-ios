@@ -1,7 +1,7 @@
 // EV Planner – CarPlay: teksty ekranu auta w 6 językach aplikacji.
-// Przeniesione z Android Auto 1.1.8 (android/…/res/values*/strings_auto.xml), żeby oba auta mówiły tak samo; zmiany robić w obu miejscach.
+// Przeniesione z Android Auto 1.1.16 (android/…/res/values*/strings_auto.xml), żeby oba auta mówiły tak samo; zmiany robić w obu miejscach.
 // Różnice: noPermission, mineFull, login i planNoCar tylko stwierdzają fakt (Apple zabrania kazać sięgać po telefon),
-// a searching, details, noRecent, endTrip, noneShort, dataSub, notGiven i linkOff brzmią inaczej niż tam albo są tylko dla CarPlay.
+// a phTitle, nonePhone, searching, details, noRecent, endTrip, noneShort, dataSub, notGiven i linkOff brzmią inaczej niż tam albo są tylko dla CarPlay.
 // %1$@ = napis, %1$ld = liczba (wstawia je CarText.s).
 
 enum CarStrings {
@@ -110,7 +110,11 @@ enum CarStrings {
         "planCheck": ["pl": "stuknij, aby zmienić", "en": "tap to change", "uk": "торкніться, щоб змінити", "de": "zum Ändern antippen", "fr": "touchez pour modifier", "nl": "tik om te wijzigen"],
         "planBack": ["pl": "Wróć strzałką, trasa przeliczy się sama.", "en": "Go back with the arrow, the route updates by itself.", "uk": "Поверніться стрілкою, маршрут перерахується сам.", "de": "Mit dem Pfeil zurück, die Route wird neu berechnet.", "fr": "Revenez avec la flèche, le trajet se recalcule tout seul.", "nl": "Ga terug met de pijl, de route wordt opnieuw berekend."],
         "planBusy": ["pl": "liczę trasę…", "en": "planning the route…", "uk": "рахую маршрут…", "de": "Route wird berechnet…", "fr": "calcul du trajet…", "nl": "route berekenen…"],
-        "planStops": ["pl": "postoje: %1$ld", "en": "stops: %1$ld", "uk": "зупинки: %1$ld", "de": "Stopps: %1$ld", "fr": "arrêts : %1$ld", "nl": "stops: %1$ld"],
+        "planGoal": ["pl": "meta %1$@", "en": "arrive %1$@", "uk": "фініш %1$@", "de": "Ziel %1$@", "fr": "arr. %1$@", "nl": "doel %1$@"],
+        "planFree": ["pl": "bez ładowania", "en": "no charging", "uk": "без зарядки", "de": "ohne Laden", "fr": "sans recharge", "nl": "niet laden"],
+        "haltsOne": ["pl": "%1$ld postój", "en": "%1$ld stop", "uk": "%1$ld зупинка", "de": "%1$ld Stopp", "fr": "%1$ld arrêt", "nl": "%1$ld stop"],
+        "haltsFew": ["pl": "%1$ld postoje", "en": "%1$ld stops", "uk": "%1$ld зупинки", "de": "%1$ld Stopps", "fr": "%1$ld arrêts", "nl": "%1$ld stops"],
+        "haltsMany": ["pl": "%1$ld postojów", "en": "%1$ld stops", "uk": "%1$ld зупинок", "de": "%1$ld Stopps", "fr": "%1$ld arrêts", "nl": "%1$ld stops"],
         "planFailed": ["pl": "Nie udało się policzyć trasy. Spróbuj za chwilę.", "en": "The route could not be planned. Try again in a moment.", "uk": "Не вдалося порахувати маршрут. Спробуйте за мить.", "de": "Die Route konnte nicht berechnet werden. Bitte gleich noch einmal versuchen.", "fr": "Impossible de calculer le trajet. Réessayez dans un instant.", "nl": "De route kon niet worden berekend. Probeer het zo nog eens."],
         "planNone": ["pl": "Innej sensownej drogi nie ma", "en": "There is no other sensible route", "uk": "Іншої розумної дороги немає", "de": "Es gibt keine andere sinnvolle Strecke", "fr": "Pas d’autre route raisonnable", "nl": "Er is geen andere zinnige route"],
         "planLocked": ["pl": "Niedostępne dla tego konta", "en": "Not available for this account", "uk": "Недоступно для цього облікового запису", "de": "Für dieses Konto nicht verfügbar", "fr": "Non disponible pour ce compte", "nl": "Niet beschikbaar voor dit account"],
@@ -146,6 +150,11 @@ enum CarStrings {
         "linkNone": ["pl": "połączone, auto nie podało jeszcze baterii", "en": "connected, no battery value from the car yet", "uk": "підключено, авто ще не передало заряд", "de": "verbunden, noch kein Akkuwert vom Auto", "fr": "connectée, pas encore de niveau de batterie", "nl": "gekoppeld, nog geen accustand van de auto"],
         "linkOff": ["pl": "na koncie nie ma połączonego auta", "en": "the account has no connected car", "uk": "в акаунті немає підключеного авто", "de": "im Konto ist kein Auto verbunden", "fr": "aucune voiture connectée sur le compte", "nl": "geen gekoppelde auto op het account"],
         "linkOther": ["pl": "trasa jest dla innego auta z konta", "en": "the route is for another car on the account", "uk": "маршрут для іншого авто з акаунта", "de": "die Route gilt für ein anderes Auto im Konto", "fr": "trajet prévu pour une autre voiture du compte", "nl": "de route is voor een andere auto van het account"],
+        "phTitle": ["pl": "Inne filtry z aplikacji", "en": "Other filters from the app", "uk": "Інші фільтри із застосунку", "de": "Weitere Filter aus der App", "fr": "Autres filtres de l’appli", "nl": "Andere filters uit de app"],
+        "phNone": ["pl": "brak", "en": "none", "uk": "немає", "de": "keine", "fr": "aucun", "nl": "geen"],
+        "phCable": ["pl": "z kablem", "en": "with cable", "uk": "з кабелем", "de": "mit Kabel", "fr": "avec câble", "nl": "met kabel"],
+        "phMax": ["pl": "do %1$@", "en": "up to %1$@", "uk": "до %1$@", "de": "bis %1$@", "fr": "max. %1$@", "nl": "tot %1$@"],
+        "nonePhone": ["pl": "Nic nie pasuje do filtrów z aplikacji. Możesz je wyłączyć w Filtrach.", "en": "Nothing matches the filters from the app. You can turn them off in Filters.", "uk": "Немає нічого за фільтрами із застосунку. Їх можна вимкнути у Фільтрах.", "de": "Nichts passt zu den Filtern aus der App. Du kannst sie unter „Filter“ ausschalten.", "fr": "Rien ne correspond aux filtres de l’appli. Vous pouvez les désactiver dans Filtres.", "nl": "Niets past bij de filters uit de app. Je kunt ze uitzetten bij Filters."],
         "notGiven": ["pl": "Apple jej nie udostępnia", "en": "not made available by Apple", "uk": "Apple її не надає", "de": "von Apple nicht bereitgestellt", "fr": "non fournie par Apple", "nl": "niet beschikbaar via Apple"],
         "searching": ["pl": "Szukam ładowarek…", "en": "Looking for chargers…", "uk": "Шукаю зарядки…", "de": "Suche Ladestationen…", "fr": "Recherche de bornes…", "nl": "Laders zoeken…"],
         "details": ["pl": "Szczegóły", "en": "Details", "uk": "Деталі", "de": "Details", "fr": "Détails", "nl": "Details"],

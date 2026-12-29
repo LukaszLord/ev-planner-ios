@@ -42,11 +42,12 @@ final class CarMenuScreen: CarScreen {
     }
 }
 
-/// Filtry – promień, moc, tylko wolne, kolejność. Zmiana od razu się zapisuje, a lista układa się po powrocie.
+/// Filtry – promień, moc, tylko wolne, kolejność i przełącznik pozostałych filtrów z aplikacji. Zmiana od razu się zapisuje, a lista układa się po powrocie.
 @MainActor
 final class CarFilterScreen: CarScreen {
     private let list: CPListTemplate
     private weak var ui: CarUI?
+    private var drawn = ""
     var template: CPTemplate { list }
 
     init(_ ui: CarUI) {
@@ -54,19 +55,27 @@ final class CarFilterScreen: CarScreen {
         list = CPListTemplate(title: ui.text.s("filters"), sections: [])
         refresh()
     }
-    func tripChanged() { }
+    /// Zmiana w aplikacji, gdy ten ekran jest otwarty: nowe wartości pojawiają się od razu.
+    func tripChanged() { refresh() }
 
     func refresh() {
         guard let ui else { return }
-        let f = CarTripStore.filters, x = ui.text
+        let f = CarTripStore.filters, x = ui.text, app = x.phoneFilters(f.phone, CarTripStore.price)
+        guard drawn != f.saved + app else { return } // w jeździe wołane co chwilę
+        drawn = f.saved + app
+        // zawsze ten sam wiersz; przełącznik tylko wtedy, gdy w aplikacji jest co wyłączać
+        let other = CPListItem(text: x.s("phTitle"), detailText: app, image: nil,
+                               accessoryImage: f.phone.any ? CarPin.icon(f.phoneOn ? "checkmark.circle.fill" : "circle") : nil, accessoryType: .none)
+        other.handler = { [weak self] _, done in if f.phone.any { CarTripStore.filters.phoneOn.toggle(); self?.refresh() }; done() }
         let free = CPListItem(text: x.s("onlyFree"), detailText: x.s("onlyFreeSub"), image: nil,
                               accessoryImage: CarPin.icon(f.onlyFree ? "checkmark.circle.fill" : "circle"), accessoryType: .none)
         free.handler = { [weak self] _, done in CarTripStore.filters.onlyFree.toggle(); self?.refresh(); done() }
         list.updateSections([CPListSection(items: [
             choice("radius", CarFilters.radii.map { "\($0) km" }, CarFilters.radii.firstIndex(of: f.radius)) { CarTripStore.filters.radius = CarFilters.radii[$0] },
-            choice("power", CarFilters.powers.map(x.powerName), CarFilters.powers.firstIndex(of: f.power)) { CarTripStore.filters.power = CarFilters.powers[$0] },
+            choice("power", f.powerChoices.map(x.powerName), f.powerChoices.firstIndex(of: f.power)) { CarTripStore.filters.power = f.powerChoices[$0] },
             free,
-            choice("order", CarFilters.orders.map(x.orderName), CarFilters.orders.firstIndex(of: f.order)) { CarTripStore.filters.order = CarFilters.orders[$0] }
+            choice("order", CarFilters.orders.map(x.orderName), CarFilters.orders.firstIndex(of: f.order)) { CarTripStore.filters.order = CarFilters.orders[$0] },
+            other
         ])])
     }
 

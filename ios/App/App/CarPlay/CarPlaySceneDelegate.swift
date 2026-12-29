@@ -18,7 +18,7 @@ import MapKit
 @MainActor
 final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     private var ui: CarUI?
-    private var timer: Timer?
+    private var timer: Timer?, account: Timer?
     /// Czy telefon jest połączony z CarPlay (dla planera w telefonie: „Wyślij do auta”).
     private(set) static var connected = false { didSet { NotificationCenter.default.post(name: CarTripStore.linkChanged, object: nil) } }
 
@@ -30,13 +30,15 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         #endif
         NotificationCenter.default.addObserver(self, selector: #selector(tripChanged), name: CarTripStore.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(tripSent), name: CarTripStore.sent, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(phoneSaved), name: CarTripStore.saved, object: nil)
         CarDrive.shared.check() // trasa z auta mogła trwać, zanim iOS zamknął aplikację
         CarPlaySceneDelegate.connected = true
         timer = Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        account = Timer.scheduledTimer(timeInterval: CarUI.accountEvery, target: self, selector: #selector(askAccount), userInfo: nil, repeats: true)
     }
 
     func templateApplicationScene(_ s: CPTemplateApplicationScene, didDisconnectInterfaceController c: CPInterfaceController) {
-        timer?.invalidate(); timer = nil
+        timer?.invalidate(); timer = nil; account?.invalidate(); account = nil
         NotificationCenter.default.removeObserver(self)
         ui?.place.stop()
         ui = nil
@@ -50,6 +52,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     @objc private func tripChanged() { ui?.tripChanged() }
     @objc private func tripSent() { ui?.openTrip() }
     @objc private func tick() { ui?.tick() }
+    @objc private func askAccount() { if let ui { Task { await ui.account() } } }
+    @objc private func phoneSaved() { ui?.phoneSaved() }
 }
 
 /// Jeden ekran w aucie: szablon Apple i kod, który go wypełnia.
@@ -60,7 +64,10 @@ protocol CarScreen: AnyObject {
     func refresh()
     /// Strona podała nowe dane jazdy albo ustawienia.
     func tripChanged()
+    /// W aplikacji zmieniono coś, od czego zależą ceny z serwera (abonament, auto): zapytać o stacje jeszcze raz.
+    func pricesChanged()
 }
+extension CarScreen { func pricesChanged() { refresh() } }
 
 /// To, co wszystkie ekrany jednego połączenia z autem mają wspólne: przechodzenie, język, pozycja, „Jedź”.
 @MainActor
@@ -75,7 +82,7 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
     /// Świeża zajętość postojów (numer stacji → stacja), wspólna dla Trasy, Postojów i kart.
     var live: [Int: CarStation] = [:]
     private var screens: [CarScreen] = [] // pilnuje, żeby kod ekranu żył tak długo jak jego szablon
-    private var pushing = false, onScreen = true, pricesAsked = Date.distantPast
+    private var pushing = false, onScreen = true, accountAsked = Date.distantPast
 
     init(_ c: CPInterfaceController, _ s: CPTemplateApplicationScene) {
         controller = c; scene = s
@@ -148,7 +155,7 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
     /// Co minutę: wiek danych, zajętość, kilometry; jazda mogła też wygasnąć (12 h ciszy).
     func tick() {
         guard onScreen else { return }
-        Task { await prices() }
+        Task { await account() }
         tripChanged()
         top?.refresh()
     }
@@ -159,11 +166,43 @@ final class CarUI: NSObject, CPInterfaceControllerDelegate {
         for s in screens { s.tripChanged() }
     }
 
-    /// Ceny jak w telefonie, prosto z konta, najwyżej raz na minutę: zmiana w telefonie dochodzi do auta sama.
-    func prices() async {
-        guard -pricesAsked.timeIntervalSinceNow > 55 else { return }
-        pricesAsked = Date()
-        if let o = await CarApi.prices(), CarTripStore.savePrice(o) { tripChanged() }
+    // MARK: - zmiany z aplikacji (ZASADA z 29.12: co ustawione na stałe w Koncie i widać w aucie, ma być w aucie takie samo, samo z siebie)
+
+    /// Co ile widoczny ekran auta pyta konto o zmiany (jedno małe pytanie); zmiana z tego telefonu przychodzi od razu, zob. phoneSaved.
+    static let accountEvery = 15.0
+    private var seen = CarAccount(), saving: Task<Void, Never>?
+    /// Rośnie, gdy w aplikacji zmieniono coś, przez co policzona trasa jest nieaktualna.
+    private(set) var planNo = 0
+    /// Ile razy aplikacja w tym telefonie zapisała coś na koncie; „Moje stacje” poznają po tym, że mogła dojść gwiazdka.
+    private(set) var saves = 0
+    /// Ekran auta sam zapisał ustawienia planera na koncie.
+    func planSaved() { seen.saved() }
+
+    /// Ceny, filtry, język, auto i ustawienia planera prosto z konta.
+    func account(now: Bool = false) async {
+        guard onScreen, now || -accountAsked.timeIntervalSinceNow > CarUI.accountEvery - 1 else { return }
+        accountAsked = Date()
+        guard let r = await CarApi.account() else { return }
+        let was = CarTripStore.price
+        var news = r.price.map(CarTripStore.savePrice) ?? false
+        if CarTripStore.accountFilters(r.me) { news = true }
+        if CarTripStore.accountLang(r.me) { news = true }
+        let c = seen.read(r.me)
+        if c.plan || CarTripStore.price != was { planNo += 1; news = true }
+        if news { tripChanged() }
+        if c.prices { for s in screens { s.pricesChanged() } }
+    }
+
+    /// Aplikacja w tym telefonie zapisała coś na koncie. Kilka zapisów naraz (np. suwak) = jedno pytanie.
+    func phoneSaved() {
+        saving?.cancel()
+        saving = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled, let self else { return }
+            await account(now: true)
+            saves += 1
+            tripChanged()
+        }
     }
 
     /// Pytanie o świeżą zajętość wszystkich postojów przed autem.

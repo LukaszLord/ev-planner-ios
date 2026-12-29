@@ -116,3 +116,26 @@ extension CarText {
         return on.isEmpty ? s("optSub") : on
     }
 }
+
+/// Czy na koncie zmieniło się coś, od czego zależą ceny albo policzona trasa (jak TripStore.askPrice w Android Auto 1.1.11). Pierwszy odczyt
+/// niczego nie zgłasza: jest z czym porównać dopiero następny.
+struct CarAccount {
+    private var prices: String?, planner: String?
+
+    /// prices = serwer policzy inne ceny (abonamenty, wybrane auto), plan = trasa wyjdzie inaczej (też inne auto, bagażnik, przyczepa, ustawienia planera).
+    mutating func read(_ me: [String: Any]) -> (prices: Bool, plan: Bool) {
+        let s = CarPlan.settings(me)
+        let p = CarAccount.print([s["subscriptions"], s["activeVehicle"], s["vehicle"]])
+        let r = CarAccount.print([CarPlan.planner(me), CarOptions.roof(me), CarOptions.trailer(me)])
+        let price = prices != nil && prices != p, plan = planner != nil && planner != r
+        prices = p; planner = r
+        return (price, price || plan)
+    }
+    /// Ekran auta sam zapisał ustawienia planera: następny odczyt to nowy punkt odniesienia, a nie zmiana z aplikacji.
+    mutating func saved() { planner = nil }
+
+    /// Napis do porównania; kolejność pól nie ma znaczenia.
+    private static func print(_ a: [Any?]) -> String {
+        (try? JSONSerialization.data(withJSONObject: a.map { $0 ?? NSNull() }, options: .sortedKeys)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+}

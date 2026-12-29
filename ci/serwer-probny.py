@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """EV Planner: serwer próbny do zdjęć ekranu auta w symulatorze (ci/symulator-carplay.sh). Dane są przykładowe, nie z rejestrów.
-/rob?co=… kolejkuje polecenie dla aplikacji, /pokaz?stos=… oddaje je aplikacji (CarDemo.swift) i zapisuje, co jest na ekranie."""
+/rob?co=… kolejkuje polecenie dla aplikacji, /pokaz?stos=… oddaje je aplikacji (CarDemo.swift) i zapisuje, co jest na ekranie. /konto?filter={…} zmienia filtry mapy na przykładowym koncie."""
 import datetime, json, math, os, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -67,6 +67,9 @@ class Serwer(BaseHTTPRequestHandler):
         if u.path == '/rob':
             POLECENIA.append(q['co'])
             return self.oddaj({})
+        if u.path == '/konto':  # „kierowca zmienił filtry mapy w aplikacji”: ekran auta ma to sam zauważyć
+            WZOR['me']['settings']['filter'] = json.loads(q['filter'])
+            return self.oddaj({})
         if u.path == '/pokaz':
             if q.get('stos') != OSTATNI[0] or POLECENIA:
                 OSTATNI[0] = q.get('stos')
@@ -79,6 +82,10 @@ class Serwer(BaseHTTPRequestHandler):
             lat, lon = float(q.get('lat', 52.2297)), float(q.get('lon', 21.0122))
             l = [dict(s, distanceKm=km(lat, lon, s['lat'], s['lon'])) for s in STACJE]
             l = [s for s in l if (s['favorite'] if 'favorites' in u.path else s['distanceKm'] <= float(q['radiusKm']))]
+            if 'favorites' not in u.path:  # filtry jak na prawdziwym serwerze, tyle ile trzeba do zdjęć
+                l = [s for s in l if s['maxPowerKw'] >= float(q.get('minKw', 0)) and q.get('operator', '').lower() in s['name'].lower()
+                     and (s['watch']['free'] > 0 or 'availableOnly' not in q)
+                     and ('maxPrice' not in q or s.get('chargerPricePerKwhGross', 99) <= float(q['maxPrice']))]
             return self.oddaj(sorted(l, key=lambda s: s['distanceKm']))
         self.oddaj({'/api/me': WZOR['me'], '/api/me/car-link': {'link': None, 'available': True}}.get(u.path, []))
 

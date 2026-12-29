@@ -4,16 +4,16 @@ import CarPlay
 
 @MainActor
 final class CarStationScreen: CarScreen {
-    private let id: Int, minKw: Int, lat: Double, lon: Double
+    private let id: Int, minKw: Int, plugs: String, lat: Double, lon: Double
     private let card: CPInformationTemplate
     private weak var ui: CarUI?
     private var s: CarStation?   // nil = jeszcze nie pobrana
     private var saving = false, shownPrice = CarPrice()
     var template: CPTemplate { card }
 
-    /// minKw = filtr mocy listy, z której przyszliśmy: cena z tych samych złączy.
-    init(_ ui: CarUI, _ id: Int, _ name: String, _ lat: Double, _ lon: Double, _ known: CarStation?, minKw: Int = 0) {
-        self.minKw = minKw; self.ui = ui; self.id = id; self.lat = lat; self.lon = lon; s = known
+    /// minKw i plugs = filtr mocy i złączy listy, z której przyszliśmy: cena z tych samych złączy.
+    init(_ ui: CarUI, _ id: Int, _ name: String, _ lat: Double, _ lon: Double, _ known: CarStation?, minKw: Int = 0, plugs: String = CarFilters.dc) {
+        self.minKw = minKw; self.plugs = plugs; self.ui = ui; self.id = id; self.lat = lat; self.lon = lon; s = known
         card = CPInformationTemplate(title: name, layout: .twoColumn, items: [], actions: [])
         show(loading: true)
     }
@@ -21,7 +21,7 @@ final class CarStationScreen: CarScreen {
 
     func refresh() {
         Task {
-            guard let x = await CarApi.byIds([id], minKw: minKw)?.first else { show(); return } // bez sieci zostaje to, co było
+            guard let x = await CarApi.byIds([id], minKw: minKw, plugs: plugs)?.first else { show(); return } // bez sieci zostaje to, co było
             let old = s
             s = x
             if let o = old { s?.distanceKm = o.distanceKm } // kilometry znamy z listy albo z trasy
