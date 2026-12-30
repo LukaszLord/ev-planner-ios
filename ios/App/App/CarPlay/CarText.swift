@@ -178,6 +178,16 @@ struct CarText {
                 CarText.join(x.shut ? hours(x.hours) : nil, occupancy(x), kw(x)))
     }
 
+    /// Kłopot w tytule pustej listy. Mieszczą się tam ok. 22 znaki (zdjęcie z 30.12), więc krótko; pełne zdanie pokazuje okienko.
+    func problemTitle(_ p: String) -> String {
+        let none = s("noneShort")
+        switch p {
+        case "none": return none
+        case "noneFilters", "nonePhone": return s("filters") + ": " + none.prefix(1).lowercased() + none.dropFirst()
+        default: return s(p).components(separatedBy: ". ")[0]
+        }
+    }
+
     /// Tytuł listy: „W pobliżu · 30 km · od 150 kW · wolne”.
     func listTitle(_ k: CarList.Kind, _ f: CarFilters, shownKm: Int) -> String {
         // samo „Najtańsze”: z „Najtańsze stacje” promień już się nie mieścił

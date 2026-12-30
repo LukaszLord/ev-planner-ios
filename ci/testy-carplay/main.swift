@@ -605,6 +605,9 @@ for (co, m, ceny, trasa) in [("nic", me, false, false), ("filtr", inne { $0["fil
 var k24 = CarAccount(), opcje = CarOptions(); _ = k24.read(me); let przyczepa = opcje.setLoad(me, roof: false, trailer: "caravan"); check("CP24 przyczepa", k24.read(przyczepa).plan)
 _ = k24.read(me); k24.saved(); let poSwoim = k24.read(przyczepa); check("CP24 zapis z auta to nie zmiana z aplikacji", !poSwoim.plan && !poSwoim.prices)
 
+for l in CarStrings.languages { for p in ["none", "noneFilters", "nonePhone"] { let t = CarText(l).problemTitle(p); check("CP24 \(l) \(p) mieści się w tytule", t.count <= 23, t) } }
+eq("CP24 tytuł pustej listy", pl.problemTitle("nonePhone"), "Filtry: brak ładowarek")
+
 // ---------------- CP25: krótsze wiersze tras (Android Auto 1.1.16) ----------------
 eq("CP25 polska odmiana", [1, 2, 4, 5, 12, 22, 25].map(pl.halts), ["1 postój", "2 postoje", "4 postoje", "5 postojów", "12 postojów", "22 postoje", "25 postojów"])
 eq("CP25 ukraińska odmiana", [1, 3, 5, 21].map(CarText("uk").halts), ["1 зупинка", "3 зупинки", "5 зупинок", "21 зупинка"]); eq("CP25 bez „few”", [1, 2, 5].map(CarText("en").halts), ["1 stop", "2 stops", "5 stops"])

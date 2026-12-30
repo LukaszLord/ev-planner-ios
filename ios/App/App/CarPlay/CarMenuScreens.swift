@@ -64,11 +64,9 @@ final class CarFilterScreen: CarScreen {
         guard drawn != f.saved + app else { return } // w jeździe wołane co chwilę
         drawn = f.saved + app
         // zawsze ten sam wiersz; przełącznik tylko wtedy, gdy w aplikacji jest co wyłączać
-        let other = CPListItem(text: x.s("phTitle"), detailText: app, image: nil,
-                               accessoryImage: f.phone.any ? CarPin.icon(f.phoneOn ? "checkmark.circle.fill" : "circle") : nil, accessoryType: .none)
+        let other = CPListItem(text: x.s("phTitle"), detailText: app, image: f.phone.any ? tick(f.phoneOn) : nil)
         other.handler = { [weak self] _, done in if f.phone.any { CarTripStore.filters.phoneOn.toggle(); self?.refresh() }; done() }
-        let free = CPListItem(text: x.s("onlyFree"), detailText: x.s("onlyFreeSub"), image: nil,
-                              accessoryImage: CarPin.icon(f.onlyFree ? "checkmark.circle.fill" : "circle"), accessoryType: .none)
+        let free = CPListItem(text: x.s("onlyFree"), detailText: x.s("onlyFreeSub"), image: tick(f.onlyFree))
         free.handler = { [weak self] _, done in CarTripStore.filters.onlyFree.toggle(); self?.refresh(); done() }
         list.updateSections([CPListSection(items: [
             choice("radius", CarFilters.radii.map { "\($0) km" }, CarFilters.radii.firstIndex(of: f.radius)) { CarTripStore.filters.radius = CarFilters.radii[$0] },
@@ -78,6 +76,9 @@ final class CarFilterScreen: CarScreen {
             other
         ])])
     }
+
+    /// Znaczek przełącznika stoi po lewej: ten po prawej CarPlay zmniejsza przy dwóch linijkach do kropki (zdjęcie z 30.12).
+    private func tick(_ on: Bool) -> UIImage? { CarPin.icon(on ? "checkmark.circle.fill" : "circle") }
 
     private func choice(_ title: String, _ names: [String], _ now: Int?, _ set: @escaping (Int) -> Void) -> CPListItem {
         let i = CPListItem(text: ui?.text.s(title), detailText: names[now ?? 0])
