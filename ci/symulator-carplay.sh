@@ -88,9 +88,10 @@ if grep -q pokaz "$OUT/serwer.log"; then
   foto 01-w-poblizu
   # czy pinezki z cenami rysują się po chwili i po przybliżeniu (przycisk + na mapie); okno pokazuje ekran 800 × 480 w połowie wielkości
   sleep 15; foto 01b-po-chwili
+  minus() { "$KLIK" $(( X + 276 )) $(( Y + 77 )); sleep 5; }
   plus() { "$KLIK" $(( X + 276 )) $(( Y + 32 )); sleep 5; }
   plus; foto 01c-plus; plus; foto 01d-plus-plus; plus; foto 01e-plus-3
-  for i in 1 2 3; do "$KLIK" $(( X + 276 )) $(( Y + 77 )); sleep 2; done
+  minus; minus; minus; minus; foto 01f-minus; minus; foto 01g-minus-2; plus; plus
   co menu; foto 02-menu
   co "stuknij Wyznacz trasę"; foto 03-cel
   co pierwszy 6; foto 04-warianty          # iOS 26: bez wiersza „Szukaj miejsca”

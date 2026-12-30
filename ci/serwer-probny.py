@@ -28,6 +28,9 @@ STACJE = [
     stacja(104, 'Tesla Supercharger Jabłonna', 'Jabłonna', 52.38, 20.92, 250, 2.15, 7, 12),
     stacja(105, 'Powerdot Wola', 'Warszawa', 52.232, 20.955, 120, 2.49, 1, 2),
     stacja(106, 'EkoEnergetyka Ursynów', 'Warszawa', 52.15, 21.045, 180, None, 2, 2, freeOldHours=94),
+    # blisko auta: pojedyncze pinezki widać tylko wtedy, gdy nie leżą na sobie (grupę Apple rysuje po swojemu)
+    stacja(107, 'GreenWay Powiśle', 'Warszawa', 52.2425, 21.030, 100, 2.79, 1, 2),
+    stacja(108, 'Orlen Charge Mokotów', 'Warszawa', 52.2125, 21.019, 150, 2.69, 0, 2),
 ]
 # postoje z przykładowej trasy mają własne numery, więc dopisujemy je do listy
 for w in WZOR['plan']['variants']:
