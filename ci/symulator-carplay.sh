@@ -89,8 +89,8 @@ if grep -q pokaz "$OUT/serwer.log"; then
   # czy pinezki z cenami rysują się po chwili i po przybliżeniu (przycisk + na mapie); okno pokazuje ekran 800 × 480 w połowie wielkości
   sleep 15; foto 01b-po-chwili
   plus() { "$KLIK" $(( X + 276 )) $(( Y + 32 )); sleep 5; }
-  plus; foto 01c-plus; plus; foto 01d-plus-plus
-  for i in 1 2; do "$KLIK" $(( X + 276 )) $(( Y + 77 )); sleep 2; done
+  plus; foto 01c-plus; plus; foto 01d-plus-plus; plus; foto 01e-plus-3
+  for i in 1 2 3; do "$KLIK" $(( X + 276 )) $(( Y + 77 )); sleep 2; done
   co menu; foto 02-menu
   co "stuknij Wyznacz trasę"; foto 03-cel
   co pierwszy 6; foto 04-warianty          # iOS 26: bez wiersza „Szukaj miejsca”
@@ -112,6 +112,7 @@ if grep -q pokaz "$OUT/serwer.log"; then
   konto '{"minKw":100,"ccs2":true,"maxPrice":2.8,"sort":"price"}'; foto 18-filtry-z-aplikacji
   co "stuknij Inne filtry"; foto 18b-inne-filtry-wylaczone; co "stuknij Inne filtry"
   co w-dol 8; foto 19-lista-po-filtrach-z-aplikacji
+  konto '{"minKw":250}' 24; foto 19b-dwie-daleko-od-siebie # pojedyncze pinezki, bez łączenia w grupę
   konto '{"minKw":50,"operator":"Nieznana"}' 24; foto 20-nic-nie-pasuje
 fi
 tail -40 "$OUT/serwer.log"; kill $SERWER

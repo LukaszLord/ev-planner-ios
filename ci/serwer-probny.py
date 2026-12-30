@@ -82,6 +82,8 @@ class Serwer(BaseHTTPRequestHandler):
             lat, lon = float(q.get('lat', 52.2297)), float(q.get('lon', 21.0122))
             l = [dict(s, distanceKm=km(lat, lon, s['lat'], s['lon'])) for s in STACJE]
             l = [s for s in l if (s['favorite'] if 'favorites' in u.path else s['distanceKm'] <= float(q['radiusKm']))]
+            nazwy = set()  # postój przykładowej trasy to ta sama ładowarka co na liście: dwie pinezki w jednym punkcie zawsze by się zlały
+            l = [s for s in l if not (s['name'] in nazwy or nazwy.add(s['name']))]
             if 'favorites' not in u.path:  # filtry jak na prawdziwym serwerze, tyle ile trzeba do zdjęć
                 l = [s for s in l if s['maxPowerKw'] >= float(q.get('minKw', 0)) and q.get('operator', '').lower() in s['name'].lower()
                      and (s['watch']['free'] > 0 or 'availableOnly' not in q)
